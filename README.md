@@ -1,79 +1,67 @@
 # scMR Visualization MVP
 
-MR-guided single-cell evidence viewer for the four-organ atlas. This project is scoped as an MVP for browsing MR result tables and linking each hit gene to a low-memory single-cell visualization view.
+MR-guided single-cell evidence viewer for the four-organ atlas. The current implementation is a runnable MVP for filtering MR result tables, generating current-filter forest/robustness figures, and opening a gene-centered single-cell evidence canvas.
 
-## Scope
+## Current Status
 
-- Landing page starts from MR result filtering, not from generic atlas exploration
-- Result rows deep-link into a gene-centered single-cell evidence page
-- Single-cell rendering is constrained to a low-memory streaming design
-- Page copy is English in the product UI
+- Implementation milestone: runnable MVP
+- Service entrypoint: `cellxgene/run.py`
+- Product UI: English
+- Runtime backend: `FastAPI + pandas + h5py + PIL`
+- Current temporary mapping: `celltype -> celltype_manual`
+- Current cancer routing rule: `(Mixed) Pan-cancer -> organ = ALL`
 
-## Current Progress
+## MVP Scope
 
-- Project requirement entry: `AGENT.md`
-- Reference implementation basis: `cellxgene/`
-- Main design document: `scMR_streaming_MVP_技术设计文档v3.md`
-- README and TEST entry points are now aligned with the current MVP boundary
+- Landing page starts from MR result filtering
+- Result table exposes at least:
+  - `gene`
+  - `method`
+  - `beta`
+  - `se`
+  - `pval`
+  - `fdr`
+  - `nsnp`
+  - `outcome`
+- Current filtered gene set exposes:
+  - forest overview PNG
+  - MR robustness PNG
+  - Excel download
+- Gene route exposes:
+  - feature plot
+  - density/organ/celltype evidence plots
+  - 2x2 PNG canvas export
+  - PDF export
 
-## Current Milestone
+## Data Contracts
 
-Current milestone: design-complete MVP definition before implementation.
-
-Definition of this milestone:
-- homepage dataset/method/significance flow is fixed
-- result-table-to-gene-page routing is fixed
-- result table output is fixed to include robustness figures for the current filtered gene set
-- single-cell page layout and export behavior are fixed
-- current temporary field mapping `celltype -> celltype_manual` is explicitly documented
-
-## Data Assumptions
-
-- MR results directory: `/home/charles/MR/MR_analysis/results`
-- Only files whose names do not start with `filter` are exposed on the landing page
-- Single-cell atlas object: `/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad`
-- Current single-cell obs fields used by the MVP:
+- MR results root: `/home/charles/MR/MR_analysis/results`
+- Atlas h5ad: `/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad`
+- Current obs fields used by MVP:
   - `organ`
   - `condition_group`
   - `celltype_manual`
 
-## Product Rules Frozen In This Milestone
+## Reproducible Startup
 
-- Method filter includes 6 MR methods plus `ALL`
-- Result table must expose current-filter robustness assets and downloads:
-  - forest plots for all genes in the current filtered set
-  - MR robustness validation figures where available
-  - image download
-  - Excel download
-- The 6 concrete methods currently are:
-  - `Inverse variance weighted`
-  - `MR Egger`
-  - `Weighted median`
-  - `Simple mode`
-  - `Weighted mode`
-  - `Wald ratio`
-- Landing page filtering order is fixed:
-  1. significance
-  2. method
-- Gene page single-cell `celltype` control is temporarily backed by `celltype_manual`
-- `(Mixed) Pan-cancer` defaults to `organ = ALL`
-- If the MR cancer type cannot be mapped to an existing single-cell organ, the page shows an English empty-state message instead of silently falling back to `ALL`
+```bash
+conda activate spatial
+cd /home/charles/MR/visualization/cellxgene
+export SCMR_RESULTS_ROOT=/home/charles/MR/MR_analysis/results
+export SCMR_H5AD_PATH=/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad
+python3 run.py --host 127.0.0.1 --port 18080
+```
+
+## Verified Example
+
+- Dataset: `eQTL_GCST90477252_Mix_cancer.csv`
+- Display name: `GWAScatalog-Pan-cancer`
+- Significance filter: `fdr < 0.05`
+- Default organ: `ALL`
+- Verified gene example: `CLEC4F`
 
 ## Documents
 
-- Requirements: `AGENT.md`
-- Product and API design: `scMR_streaming_MVP_技术设计文档v3.md`
-- Low-memory reference project: `cellxgene/README.md`
-- Reproducible checks: `TEST.md`
-
-## Environment
-
-- Default Python environment on the remote host: `conda activate spatial`
-
-## Next Step
-
-Implement the MVP in one major change at a time:
-1. landing page query flow
-2. MR result table
-3. gene-centered single-cell page
-4. export and dry-run validation
+- Requirements/design entry: `AGENT.md`
+- Product/API design: `scMR_streaming_MVP_技术设计文档v3.md`
+- Verification commands: `TEST.md`

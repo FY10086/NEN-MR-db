@@ -1,0 +1,19 @@
+import unittest
+
+from cellxgene.backend.mr_catalog import (
+    default_organ_for_dataset,
+    resolve_celltype_source_column,
+)
+
+
+class RouteContractTests(unittest.TestCase):
+    def test_pan_cancer_defaults_to_all(self):
+        organ = default_organ_for_dataset("eQTL_GCST90477252_Mix_cancer.csv")
+        self.assertEqual(organ, "ALL")
+
+    def test_celltype_maps_to_celltype_manual(self):
+        self.assertEqual(resolve_celltype_source_column(), "celltype_manual")
+
+
+if __name__ == "__main__":
+    unittest.main()
