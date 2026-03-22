@@ -499,6 +499,214 @@ sequenceDiagram
 
 这样可避免把复杂筛选逻辑在所有接口重复展开。
 
+## 10.4 首页 MR 数据集与筛选接口
+
+### 数据来源
+
+- 数据目录固定为：`/home/charles/MR/MR_analysis/results`
+- 首页数据集列表仅纳入**文件名前缀不为 `filter`** 的结果文件
+- 当前 MVP 直接把“一个 MR 结果文件”视为一个可选 dataset
+
+### 首页数据集展示名规则
+
+- 文件名包含 `C3`：统一展示为 `finngen-cancertype`
+- 其余文件：展示为 `GWAScatalog-{cancer_label}`
+- `cancer_label` 提取规则：
+  - 从文件名中取 `eQTL_` 之后到 `_cancer` 结尾之前的部分
+  - 若命中 `Mix_cancer`，展示名替换为 `Pan-cancer`
+- 若多个文件得到相同展示名，则在 UI 副标题保留原始文件名，避免歧义
+
+### 方法筛选规则
+
+- 首页方法筛选固定提供 7 个选项：
+  - `ALL`
+  - `Inverse variance weighted`
+  - `MR Egger`
+  - `Weighted median`
+  - `Simple mode`
+  - `Weighted mode`
+  - `Wald ratio`
+- 选项来源以 `/home/charles/MR/MR_analysis/results/eQTL_GCST004746_Lung_cancer.csv` 的 `method` 列去重结果为准
+- `ALL` 为互斥选项；一旦选择 `ALL`，其它 6 个方法不再单独生效
+
+### 显著性筛选规则
+
+- 显著性筛选为单选：
+  - `p < threshold`
+  - `fdr < threshold`
+  - `None`
+- `threshold` 输入范围限制为 `0 < threshold <= 1`
+- 首页过滤顺序必须固定为：
+  1. 先按显著性条件过滤
+  2. 再按 `method` 过滤
+- 若显著性为 `None`，则直接把原始非 `filter` 文件内容作为 `result1`
+- 若方法为 `ALL`，则直接输出显著性过滤后的 `result1`
+
+### `GET /api/mr/datasets`
+
+返回首页数据集列表与展示名映射。
+
+返回示例：
+
+```json
+[
+  {
+    "dataset_id": "eQTL_GCST004746_Lung_cancer.csv",
+    "display_name": "GWAScatalog-GCST004746_Lung",
+    "source_family": "GWAScatalog",
+    "raw_filename": "eQTL_GCST004746_Lung_cancer.csv"
+  }
+]
+```
+
+### `POST /api/mr/query`
+
+输入：
+- `dataset_id`
+- `significance_mode`：`pval` / `fdr` / `none`
+- `significance_threshold`
+- `methods`
+
+输出：
+- `query_summary`
+- `row_count`
+- `rows`
+
+返回示例：
+
+```json
+{
+  "query_summary": {
+    "dataset_id": "eQTL_GCST004746_Lung_cancer.csv",
+    "significance_mode": "fdr",
+    "significance_threshold": 0.05,
+    "methods": ["Inverse variance weighted", "Weighted median"]
+  },
+  "row_count": 128,
+  "rows": [
+    {
+      "gene": "RET",
+      "method": "Inverse variance weighted",
+      "beta": 0.31,
+      "se": 0.08,
+      "pval": 0.0004,
+      "fdr": 0.0031,
+      "outcome": "Lung cancer",
+      "detail_href": "/gene/RET?dataset_id=eQTL_GCST004746_Lung_cancer.csv"
+    }
+  ]
+}
+```
+
+## 10.5 结果表与 gene 路由契约
+
+### 结果表最小列集
+
+MVP 结果表至少展示：
+- `gene`
+- `method`
+- `beta`
+- `se`
+- `pval`
+- `fdr`
+- `nsnp`
+- `outcome`
+- 当前筛选所有基因的森林图和孟德尔随机化验证相关图片（如多向等验证MR结果robust指标）
+- 下载入口（图片下载和excel下载）
+
+### gene 链接规则
+
+- 表格中 `gene` 列必须可点击
+- 点击后跳转到 `GET /gene/{gene}` 页面
+- 页面必须保留当前查询上下文：
+  - `dataset_id`
+  - `significance_mode`
+  - `significance_threshold`
+  - `methods`
+
+### 单细胞器官默认映射规则
+
+- 基于 MR 文件名推断默认 `organ`：
+  - `*Lung_cancer*` → `lung`
+  - `*PANCREAS*` 或 `*Pancreas*` → `pancreas`
+  - `*STOMACH*` 或 `*Stomach*` → `stomach`
+  - `*SMALL_INTESTINE*` 或 `*Small_intestine*` → `small_intestine`
+- `*Mix_cancer*` 或前端展示名 `(Mixed) Pan-cancer` → `ALL`
+- 以下文件名当前不做自动器官映射：
+  - `*RECTUM*`
+  - `*COLORECTAL*`
+- 若无法映射到 `/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad` 中现有 `organ` 值，则单细胞区先显示：
+  - `Single-cell data for this cancer type is not available yet.`
+- 对 `(Mixed) Pan-cancer`，`ALL` 不是回退，而是正式默认器官范围
+- 其余未映射场景仍保留 `organ = ALL` 的手动切换入口，但**不自动回退到 ALL**，避免把跨器官图误当作癌种对应证据
+
+## 10.6 单细胞视图数据契约
+
+### 单细胞数据源
+
+- 固定对象：`/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad`
+- 当前 MVP 仅依赖以下 `obs` 字段：
+  - `organ`
+  - `condition_group`
+  - `celltype_manual`
+- 页面上对用户展示为：
+  - `organ`
+  - `condition_group`
+  - `celltype`
+- 其中 `celltype` 在 MVP 阶段临时映射到 `celltype_manual`；待对象列名恢复后再切回正式 `celltype`
+
+### `GET /api/sc/metadata`
+
+返回单细胞页面所需的默认筛选信息。
+
+```json
+{
+  "organ_options": ["ALL", "lung", "pancreas", "small_intestine", "stomach"],
+  "obs_fields": ["organ", "condition_group", "celltype"],
+  "celltype_source_column": "celltype_manual"
+}
+```
+
+### `GET /api/sc/gene/{gene}/view`
+
+输入：
+- `gene`
+- `organ`
+- `condition_group`
+- `celltype`
+- `panel_mode`
+
+输出：
+- `feature_plot_url`
+- `density_plot_url`
+- `overlay_options`
+- `download_urls`
+
+## 10.7 下载物契约
+
+- MR 结果页支持下载当前筛选后的表格：
+  - `CSV`
+  - `TSV`
+- 单细胞页面支持下载当前画布：
+  - `PNG`
+  - `PDF`
+- 下载文件名必须带上最小可追溯上下文：
+  - `dataset_id`
+  - `gene`
+  - `organ`
+  - 时间戳
+
+## 10.8 空状态与错误状态
+
+- MR 查询无结果：
+  - `No MR hits match the current filters.`
+- gene 在 MR 表中存在但在单细胞对象中不存在：
+  - `This gene is not available in the current single-cell atlas release.`
+- 默认癌种器官无对应单细胞数据：
+  - `Single-cell data for this cancer type is not available yet.`
+- 下载失败：
+  - `Export failed. Please retry with the current filters.`
+
 ---
 
 ## 11. 缓存设计
@@ -611,11 +819,36 @@ rsync -avz --delete "$SRC" "$DST"
 
 ## 13.1 首页
 
-- 搜索框
-- 数据集选择器
-- Featured genes
-- Top evidence 表
-- 进入 gene 页
+- 页面文案全部使用英文
+- 首页上半区只保留 3 组主筛选，避免把 MVP 做成分析平台：
+  - MR dataset selector
+  - MR method multi-select
+  - significance single-select + threshold
+- 首页查询按钮点击后，先生成 MR 结果表，再允许进入 gene 页面
+- Featured genes / Top evidence 可保留为后续增强，不作为 MVP 首批必需项
+
+### 首页交互顺序
+
+1. 用户选择 dataset
+2. 用户选择 significance mode 与阈值
+3. 用户选择 method（`ALL` 或 6 个具体方法）
+4. 系统返回 MR 结果表
+5. 用户点击 gene 进入 gene 页面
+
+### 首页结果表展示
+
+- 结果表默认按：
+  1. `fdr` 升序
+  2. `pval` 升序
+- 每页限制 50 行，避免首屏过重
+- gene 列显示为蓝色超链接
+- 表格右上角保留下载当前结果按钮
+- 表格上方显示当前 query summary：
+  - dataset name
+  - significance mode
+  - threshold
+  - selected methods
+  - matched rows
 
 ## 13.2 Gene 详情页
 
@@ -629,9 +862,39 @@ rsync -avz --delete "$SRC" "$DST"
 
 ### 下半部分：动态 UMAP 视图
 - Leaflet 平面
-- layer 切换（cluster / sample / gene）
+- layer 切换（feature / density / organ / condition_group / celltype）
 - filter 控件
 - legend
+
+### gene 页面首屏布局
+
+- 首屏先展示该 gene 的 MR evidence summary，再展示单细胞部分
+- 单细胞区为一个大画布容器，默认两列布局
+- 默认第一行两张图：
+  - left: feature plot
+  - right: density plot
+- 若用户额外选择 `organ`、`condition_group` 或 `celltype` overlay，则最多扩展到 4 张图（`2 x 2`）
+- 超过 4 张的组合在 MVP 中不支持，必须提示用户先减少 overlay 选择
+
+### 单细胞筛选控件
+
+- 控件区位于画布下方
+- 第一组为 `obs` 信息：
+  - `organ`
+  - `condition_group`
+  - `celltype`
+- 第二组为导出：
+  - `Save as PNG`
+  - `Save as PDF`
+- `celltype` 控件底层实际绑定 `celltype_manual`
+
+### 默认行为
+
+- 若 MR 数据集可以映射到单细胞器官，则 `organ` 默认取该器官
+- 若 MR 数据集对应 `(Mixed) Pan-cancer`，则 `organ` 默认取 `ALL`
+- 若无法映射，则显示缺失提示，不自动渲染跨器官图
+- `ALL` 仅在用户显式选择时才展示全体对象
+- 基因切换时保留当前 `organ / condition_group / celltype` 选择，减少重复点击
 
 ## 13.3 动态视图交互
 
@@ -641,11 +904,29 @@ rsync -avz --delete "$SRC" "$DST"
 - layer switch
 - gene search
 - metadata filter
+- export current canvas
+- legend update with current panel
 
 MVP 不支持：
 - 单点 hover
 - lasso 选群
 - 在线 DE
+- 任意面板自由拼贴
+- 在浏览器端直接载入完整 h5ad
+
+## 13.4 视觉与文案约束
+
+- 页面展示语言固定为英文
+- MR 页面优先使用表格 + 简洁卡片，不堆叠复杂统计说明
+- 单细胞页优先保证首屏可读性，不同时展示过多控件
+- 若某面板暂无数据，保留面板框架并显示英文空状态，而不是直接塌陷布局
+
+## 13.5 MVP 非目标
+
+- 不在 MVP 中复刻 cellxgene 的全部交互能力
+- 不在 MVP 中提供逐细胞 tooltip、选点分析、在线差异分析
+- 不在 MVP 中同时支持多癌种并排对比视图
+- 不在 MVP 中引入用户上传或自由查询任意 AnnData 对象
 
 ---
 
@@ -709,18 +990,45 @@ A 可承担更高内存和更长离线任务时长；A 的瓶颈主要是离线�
 - 统一 filter 规范化顺序
 - subset 过小或过大时采用退化渲染策略
 
+## 15.6 风险：MR 文件命名与展示名映射冲突
+
+### 应对
+- 以后端 `dataset_id = 原始文件名` 作为唯一主键
+- `display_name` 仅用于前端展示，不参与内部 join
+- 若多个文件映射到相同 `display_name`，前端副标题必须带原始文件名
+
+## 15.7 风险：单细胞字段处于过渡命名阶段
+
+### 应对
+- 在 API 返回中显式暴露 `celltype_source_column = celltype_manual`
+- 前端固定显示为 `celltype`，避免后续对象字段恢复时改动 UI 文案
+- 在 README 和 TEST 中把该映射列为当前里程碑的已知约束
+
+## 15.8 风险：癌种与器官并非一一对应
+
+### 应对
+- 仅对可明确映射的癌种自动设定默认器官
+- 对 `(Mixed) Pan-cancer` 明确固定为 `ALL`
+- 对无法映射的癌种先显示空状态提示
+- 不把 `ALL` 作为隐式回退，避免错误放大证据解释
+
 ---
 
 ## 16. 验收标准
 
 ## 16.1 产品验收
 
-- 可搜索基因
-- 可打开 gene 详情页
-- 可显示 MR 静态证据
-- 可显示默认 UMAP 静态 layer
-- 可在给定基因下显示动态 expression overlay
-- 可按元数据筛选
+- 可从首页选择非 `filter` MR 数据文件
+- 可按 `pval / fdr / none` 三种模式之一进行显著性过滤
+- 可按 `ALL + 6 methods` 进行方法过滤，其中包含 `Wald ratio`
+- 可生成 MR 结果表，并下载当前结果
+- 表格中的每个 gene 可跳转到 gene 详情页
+- gene 页可显示 MR 静态证据
+- gene 页可显示默认 feature plot 与 density plot
+- gene 页可按 `organ / condition_group / celltype` 筛选
+- `celltype` 在 MVP 中正确映射到 `celltype_manual`
+- gene 页可导出当前画布为 `PNG` 和 `PDF`
+- 当癌种无对应单细胞器官时，页面能显示明确英文提示而不是报错
 
 ## 16.2 技术验收
 
@@ -730,6 +1038,8 @@ A 可承担更高内存和更长离线任务时长；A 的瓶颈主要是离线�
 - 冷门 gene overlay 首次响应 < 5 秒
 - A→B 发布流程可重复执行
 - 数据版本可回滚
+- 数据集主键固定为原始文件名，避免 display name 冲突
+- 单细胞器官默认映射规则可复现，且 `(Mixed) Pan-cancer -> ALL`
 
 ## 16.3 科学展示验收
 
@@ -756,15 +1066,22 @@ A 可承担更高内存和更长离线任务时长；A 的瓶颈主要是离线�
 - 接通单个 gene 动态 tile
 
 ## Phase 3：前端闭环
-- Leaflet 视图
-- 搜索框
+- 首页三段式筛选
+- MR 结果表
 - gene 页布局
-- legend / filter 控件
+- 单细胞 2 列大画布
+- legend / filter / export 控件
 
 ## Phase 4：缓存与发布
 - 加 tile cache
 - 加 A→B rsync 发布脚本
 - 加 manifest / checksum / 回滚机制
+
+## Phase 5：设计冻结前检查
+- README 更新当前进度与当前里程碑
+- TEST.md 更新 CLI --help 与文档一致性检查
+- 复核 `celltype -> celltype_manual` 临时映射是否仍成立
+- 复核 6 个 method 选项是否与源文件一致
 
 ---
 
