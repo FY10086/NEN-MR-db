@@ -11,7 +11,6 @@ const state = {
     gene: null,
     geneContext: null,
     loadingQuery: false,
-    startupHidden: false,
     geneFilters: {
         organ: "ALL",
         condition_group: "",
@@ -52,7 +51,6 @@ async function init() {
     try {
         bindAmbientPointer();
         bindEvents();
-        bindSurfaceTilt(document);
         setQueryBusy(false);
 
         const [datasetPayload, methodPayload] = await Promise.all([api.getDatasets(), api.getMethods()]);
@@ -65,9 +63,7 @@ async function init() {
         toggleThresholdState();
         syncSidebarSnapshot();
         showView("landing");
-        finishStartup();
     } catch (error) {
-        finishStartup();
         showToast(`Initialization failed: ${error.message}`);
     }
 }
@@ -140,7 +136,7 @@ function navigateRail(targetView) {
 function renderDatasetOptions() {
     const select = document.getElementById("dataset-select");
     select.innerHTML = state.datasets
-        .map((dataset) => `<option value="${escapeHtml(dataset.dataset_id)}">${escapeHtml(dataset.display_name)} | ${escapeHtml(dataset.dataset_id)}</option>`)
+        .map((dataset) => `<option value="${escapeHtml(dataset.dataset_id)}">${escapeHtml(compactDatasetLabel(dataset))} · ${escapeHtml(datasetSourceLabel(dataset))}</option>`)
         .join("");
     document.getElementById("hero-dataset-total").textContent = `${state.datasets.length} loaded`;
     updateQueryStateBadge();
@@ -157,13 +153,13 @@ function renderDatasetCatalog() {
                 <article class="dataset-card ${activeClass}" style="--item-index:${index}">
                     <button class="catalog-pick" type="button" data-dataset="${escapeHtml(dataset.dataset_id)}">
                         <div>
-                            <div class="dataset-name">${escapeHtml(dataset.display_name)}</div>
+                            <div class="dataset-name">${escapeHtml(compactDatasetLabel(dataset))}</div>
                             <div class="dataset-id">${escapeHtml(dataset.dataset_id)}</div>
                         </div>
-                        <p class="dataset-meta">Dataset-first MR filtering with atlas routing preset for the downstream gene view.</p>
+                        <p class="dataset-meta">${escapeHtml(datasetSourceLabel(dataset))} · atlas preset ${escapeHtml((dataset.default_organ || "manual").toUpperCase())}</p>
                         <div class="dataset-footer">
                             <span class="dataset-organ">${escapeHtml(dataset.default_organ || "manual organ")}</span>
-                            <span class="meta-chip">Open in query builder</span>
+                            <span class="meta-chip">Select</span>
                         </div>
                     </button>
                 </article>
@@ -178,8 +174,6 @@ function renderDatasetCatalog() {
         });
     });
 
-    bindSurfaceTilt(list);
-    animateDatasetCards();
 }
 
 function renderMethodOptions() {
@@ -260,8 +254,9 @@ async function runQuery() {
 }
 
 function renderResultView() {
+    const dataset = findDataset(state.query.dataset_id);
     document.getElementById("query-summary").textContent =
-        `${state.query.dataset_id} · ${state.query.significance_mode} · ${state.result.row_count} rows ready for review`;
+        `${compactDatasetLabel(dataset)} · ${state.query.significance_mode} · ${state.result.row_count} rows`;
     document.getElementById("summary-row-count").textContent = String(state.result.row_count);
     document.getElementById("summary-methods").textContent = state.query.methods.join(", ");
     document.getElementById("summary-threshold").textContent = formatThresholdLabel();
@@ -337,8 +332,8 @@ async function openGene(gene) {
 }
 
 function renderGeneView() {
-    document.getElementById("gene-title").textContent = `${state.gene} single-cell evidence`;
-    document.getElementById("gene-subtitle").textContent = `${state.query.dataset_id} · celltype source: ${state.geneContext.celltype_source_column}`;
+    document.getElementById("gene-title").textContent = `${state.gene} evidence board`;
+    document.getElementById("gene-subtitle").textContent = `${compactDatasetLabel(findDataset(state.query.dataset_id))} · celltype source: ${state.geneContext.celltype_source_column}`;
     renderSelect("gene-organ-filter", state.geneContext.organ_options, state.geneFilters.organ, false, "ALL");
     renderSelect("gene-condition-filter", state.geneContext.condition_group_options, "", true, "");
     renderSelect("gene-celltype-filter", state.geneContext.celltype_options, "", true, "");
@@ -366,7 +361,8 @@ function renderGeneMeta() {
 }
 
 function syncSidebarSnapshot() {
-    const datasetValue = document.getElementById("dataset-select")?.value || "Not selected";
+    const datasetId = document.getElementById("dataset-select")?.value || "";
+    const datasetValue = datasetId ? compactDatasetLabel(findDataset(datasetId)) : "Not selected";
     document.getElementById("active-dataset-label").textContent = datasetValue;
     document.getElementById("matched-rows").textContent = state.result ? String(state.result.row_count) : "0";
     document.getElementById("gene-default-organ").textContent =
@@ -422,7 +418,6 @@ function setImageLink(imageId, src) {
         if (frame) {
             frame.classList.add("is-loaded");
             frame.classList.remove("is-loading");
-            animateImageFrame(frame);
         }
     };
 
@@ -476,7 +471,7 @@ function updateQueryStateBadge() {
 
 function buildIdleBadgeText() {
     const payload = collectQueryPayload();
-    const datasetShort = payload.dataset_id ? payload.dataset_id.replace(".csv", "").slice(0, 18) : "Idle";
+    const datasetShort = payload.dataset_id ? compactDatasetLabel(findDataset(payload.dataset_id)).slice(0, 18) : "Idle";
     return `${datasetShort} / ${payload.significance_mode}`;
 }
 
@@ -523,35 +518,24 @@ function showToast(message) {
 }
 
 function bindAmbientPointer() {
-    document.addEventListener("pointermove", (event) => {
-        const x = `${(event.clientX / window.innerWidth) * 100}%`;
-        const y = `${(event.clientY / window.innerHeight) * 100}%`;
-        document.documentElement.style.setProperty("--pointer-x", x);
-        document.documentElement.style.setProperty("--pointer-y", y);
-    });
-}
-
-function finishStartup() {
-    if (state.startupHidden) {
+    if (!window.matchMedia("(pointer:fine)").matches) {
         return;
     }
-    state.startupHidden = true;
-    document.body.classList.add("is-ready");
-    const curtain = document.getElementById("startup-curtain");
-
-    if (hasGsap) {
-        const timeline = window.gsap.timeline();
-        timeline
-            .fromTo(".brand-block, .query-panel, .compact-panel, .note-panel", {y: 28, opacity: 0}, {y: 0, opacity: 1, stagger: 0.08, duration: 0.6, ease: "power3.out"})
-            .fromTo("#landing-view .workspace-hero, #landing-view .landing-layout", {y: 36, opacity: 0}, {y: 0, opacity: 1, stagger: 0.1, duration: 0.72, ease: "power3.out"}, "-=0.42")
-            .to(curtain, {autoAlpha: 0, duration: 0.55, ease: "power2.out"}, "-=0.4");
-    } else {
-        curtain.classList.add("is-hidden");
-    }
-
-    window.setTimeout(() => {
-        curtain.classList.add("is-hidden");
-    }, 900);
+    let rafId = 0;
+    let nextX = "50%";
+    let nextY = "30%";
+    document.addEventListener("pointermove", (event) => {
+        nextX = `${(event.clientX / window.innerWidth) * 100}%`;
+        nextY = `${(event.clientY / window.innerHeight) * 100}%`;
+        if (rafId) {
+            return;
+        }
+        rafId = window.requestAnimationFrame(() => {
+            document.documentElement.style.setProperty("--pointer-x", nextX);
+            document.documentElement.style.setProperty("--pointer-y", nextY);
+            rafId = 0;
+        });
+    });
 }
 
 function animateView(viewName) {
@@ -562,18 +546,9 @@ function animateView(viewName) {
     if (!panel || panel.classList.contains("hidden")) {
         return;
     }
-    const nodes = panel.querySelectorAll(".workspace-hero, .summary-ribbon, .results-layout, .gene-top-grid, .canvas-grid, .landing-layout, .section-card, .hero-board, .ribbon-card");
+    const nodes = panel.querySelectorAll(":scope > .workspace-hero, :scope > .summary-ribbon, :scope > .results-layout, :scope > .gene-top-grid, :scope > .canvas-grid, :scope > .landing-layout");
     window.gsap.killTweensOf(nodes);
-    window.gsap.fromTo(nodes, {opacity: 0, y: 20}, {opacity: 1, y: 0, duration: 0.55, stagger: 0.035, ease: "power2.out"});
-}
-
-function animateDatasetCards() {
-    if (!hasGsap) {
-        return;
-    }
-    const cards = document.querySelectorAll(".dataset-card");
-    window.gsap.set(cards, {opacity: 0, y: 18});
-    window.gsap.to(cards, {opacity: 1, y: 0, duration: 0.45, stagger: 0.04, ease: "power2.out"});
+    window.gsap.fromTo(nodes, {opacity: 0, y: 12}, {opacity: 1, y: 0, duration: 0.28, stagger: 0.04, ease: "power1.out"});
 }
 
 function animateTableRows() {
@@ -582,39 +557,34 @@ function animateTableRows() {
     }
     const rows = document.querySelectorAll("#results-table-body tr");
     window.gsap.set(rows, {opacity: 0, y: 10});
-    window.gsap.to(rows, {opacity: 1, y: 0, duration: 0.28, stagger: 0.03, ease: "power2.out"});
+    window.gsap.to(rows, {opacity: 1, y: 0, duration: 0.18, stagger: 0.018, ease: "power1.out"});
 }
 
-function animateImageFrame(frame) {
-    if (!hasGsap) {
-        return;
+function findDataset(datasetId) {
+    return state.datasets.find((dataset) => dataset.dataset_id === datasetId) || {
+        dataset_id: datasetId || "",
+        display_name: datasetId || "",
+        default_organ: "",
+    };
+}
+
+function compactDatasetLabel(dataset) {
+    const display = (dataset?.display_name || dataset?.dataset_id || "").trim();
+    if (!display) {
+        return "Dataset";
     }
-    window.gsap.fromTo(frame, {opacity: 0.6, y: 8}, {opacity: 1, y: 0, duration: 0.4, ease: "power2.out"});
+    if (display === "finngen-cancertype") {
+        return "FinnGen";
+    }
+    return display
+        .replace(/^GWAScatalog-/, "")
+        .replace(/_cancer$/i, "")
+        .replace(/_/g, " ");
 }
 
-function bindSurfaceTilt(scope) {
-    const surfaces = scope.querySelectorAll ? scope.querySelectorAll(".dataset-card, .section-card, .hero-board, .ribbon-card") : [];
-    surfaces.forEach((surface) => {
-        if (surface.dataset.tiltBound === "true") {
-            return;
-        }
-        surface.dataset.tiltBound = "true";
-        surface.addEventListener("pointermove", (event) => onSurfaceMove(event, surface));
-        surface.addEventListener("pointerleave", () => resetSurface(surface));
-    });
-}
-
-function onSurfaceMove(event, surface) {
-    const rect = surface.getBoundingClientRect();
-    const px = (event.clientX - rect.left) / rect.width;
-    const py = (event.clientY - rect.top) / rect.height;
-    const rx = (py - 0.5) * -3;
-    const ry = (px - 0.5) * 4;
-    surface.style.transform = `perspective(1200px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-2px)`;
-}
-
-function resetSurface(surface) {
-    surface.style.transform = "";
+function datasetSourceLabel(dataset) {
+    const display = dataset?.display_name || "";
+    return display === "finngen-cancertype" ? "FinnGen" : "GWAS Catalog";
 }
 
 document.addEventListener("DOMContentLoaded", init);

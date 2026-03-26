@@ -10,17 +10,6 @@
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body data-view="landing">
-    <div id="startup-curtain" class="startup-curtain">
-        <div class="startup-panel">
-            <p class="eyebrow">scMR Signal Atlas</p>
-            <h1>Preparing the evidence workspace.</h1>
-            <p>Loading dataset routes, query controls, and the atlas-linked review surface.</p>
-            <div class="startup-meter">
-                <span class="startup-meter-bar"></span>
-            </div>
-        </div>
-    </div>
-
     <div class="ambient-shell" aria-hidden="true">
         <div class="ambient ambient-a"></div>
         <div class="ambient ambient-b"></div>
@@ -33,9 +22,9 @@
             <div class="sidebar-inner">
                 <section class="brand-block">
                     <p class="eyebrow">scMR Signal Atlas</p>
-                    <h1>Move from statistical signal to single-cell evidence inside one living research canvas.</h1>
+                    <h1>MR signal into cell evidence.</h1>
                     <p class="sidebar-copy">
-                        This interface is designed like an editorial evidence wall: one side for building the query, one side for reading the consequence.
+                        Build the query on the left, read the evidence on the right, and keep exports tied to the same state.
                     </p>
                     <div class="brand-band">
                         <span class="brand-pill">MR filtering</span>
@@ -57,8 +46,8 @@
                     </div>
 
                     <div class="panel-lead">
-                        <h2>Build the evidence route.</h2>
-                        <p>Select the dataset, define the signal threshold, and narrow the MR method set before opening the evidence boards.</p>
+                        <h2>Build the route.</h2>
+                        <p>Choose a dataset, set the threshold, then open the evidence board.</p>
                     </div>
 
                     <label class="control-block">
@@ -113,10 +102,10 @@
 
                 <section class="sidebar-panel note-panel">
                     <div class="panel-kicker">
-                        <span class="eyebrow">Reading Mode</span>
+                        <span class="eyebrow">Workflow</span>
                     </div>
                     <p class="sidebar-copy">
-                        The layout shifts from selection to evidence review to gene-level canvas. Each stage keeps the previous context visible instead of sending you to a disconnected page.
+                        Search, review, then inspect a gene. The left rail stays stable while the main stage changes.
                     </p>
                 </section>
             </div>
@@ -126,10 +115,10 @@
             <section id="landing-view" class="view-panel">
                 <header class="workspace-hero">
                     <div class="hero-copy">
-                        <p class="eyebrow">Dataset Search</p>
-                        <h2>Choose a study and set the signal rule before stepping into the ranked evidence gallery.</h2>
+                        <p class="eyebrow">Search</p>
+                        <h2>Choose a study. Set the rule. Read the signal.</h2>
                         <p class="workspace-copy">
-                            The search stage is designed as a briefing board: study inventory on the left, route summary on the right, no dead ends between states.
+                            Start from the dataset list, then move directly into ranked MR evidence and gene-level atlas views.
                         </p>
                     </div>
 
@@ -137,17 +126,12 @@
                         <article class="hero-board hero-board-primary">
                             <span class="metric-label">Workflow</span>
                             <strong>Search → Results → Gene</strong>
-                            <p>One persistent interface for query construction, evidence ranking, and atlas-linked inspection.</p>
+                            <p>One interface, one state, one export path.</p>
                         </article>
                         <article class="hero-board">
                             <span class="metric-label">Datasets</span>
                             <strong id="hero-dataset-total">0 loaded</strong>
-                            <p>The catalog is live. Picking a card updates the query builder immediately.</p>
-                        </article>
-                        <article class="hero-board">
-                            <span class="metric-label">Design Direction</span>
-                            <strong>Editorial atlas / signal room</strong>
-                            <p>Warm paper surfaces, dark framing, live motion, and compact scientific summaries.</p>
+                            <p>Pick a card or use the selector in the left rail.</p>
                         </article>
                     </div>
                 </header>
@@ -163,36 +147,6 @@
                         </div>
                         <div id="dataset-catalog-list" class="dataset-catalog"></div>
                     </section>
-
-                    <aside class="landing-side">
-                        <article class="section-card spotlight-card">
-                            <div class="card-head">
-                                <div>
-                                    <p class="eyebrow">Why This Layout</p>
-                                    <h3>Query first, interpretation second.</h3>
-                                </div>
-                            </div>
-                            <p class="workspace-copy">
-                                The interface avoids burying the table under controls. Filtering stays in the left rail, while the main stage remains dedicated to evidence reading and atlas context.
-                            </p>
-                        </article>
-
-                        <article class="section-card spotlight-card">
-                            <div class="card-head">
-                                <div>
-                                    <p class="eyebrow">Output Modes</p>
-                                    <h3>Fast scan, then export.</h3>
-                                </div>
-                            </div>
-                            <div class="mini-metrics">
-                                <span class="meta-pill">Forest PNG</span>
-                                <span class="meta-pill">Robustness PNG</span>
-                                <span class="meta-pill">Excel</span>
-                                <span class="meta-pill">2 × 2 Canvas</span>
-                                <span class="meta-pill">PDF</span>
-                            </div>
-                        </article>
-                    </aside>
                 </div>
             </section>
 
@@ -200,7 +154,7 @@
                 <header class="workspace-hero workspace-hero-tight">
                     <div class="hero-copy">
                         <p class="eyebrow">Result Review</p>
-                        <h2>Read the ranked MR table like a briefing sheet, then open the gene evidence wall.</h2>
+                        <h2>Review the ranked MR table, then open a gene.</h2>
                         <p id="query-summary" class="workspace-copy"></p>
                     </div>
                     <div class="workspace-actions">
@@ -298,7 +252,7 @@
                 <header class="workspace-hero workspace-hero-tight">
                     <div class="hero-copy">
                         <p class="eyebrow">Gene Evidence</p>
-                        <h2 id="gene-title">Gene detail</h2>
+                        <h2 id="gene-title">Gene board</h2>
                         <p id="gene-subtitle" class="workspace-copy"></p>
                     </div>
                     <div class="workspace-actions">
@@ -339,12 +293,12 @@
                     <aside class="section-card gene-note-card">
                         <div class="card-head">
                             <div>
-                                <p class="eyebrow">Canvas Logic</p>
-                                <h3>Four synchronized plot lenses.</h3>
+                                <p class="eyebrow">Board</p>
+                                <h3>Four linked plot views.</h3>
                             </div>
                         </div>
                         <p class="workspace-copy">
-                            This stage keeps the same filtered context across feature, density, organ, and celltype views, so export output matches what you inspected on screen.
+                            All four plots follow the same current filters and export state.
                         </p>
                         <div class="mini-metrics">
                             <span class="meta-pill" id="gene-current-organ">Organ: ALL</span>
