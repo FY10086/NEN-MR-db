@@ -5,11 +5,13 @@ MR-guided single-cell evidence viewer for the four-organ atlas. The current impl
 ## Current Status
 
 - Implementation milestone: runnable MVP
-- Service entrypoint: `cellxgene/run.py`
+- Service entrypoint: `visualization_app/run.py`
 - Product UI: English
 - Runtime backend: `FastAPI + pandas + h5py + PIL`
 - Current temporary mapping: `celltype -> celltype_manual`
 - Current cancer routing rule: `(Mixed) Pan-cancer -> organ = ALL`
+- Active frontend path: `visualization_app/static/*`
+- Third-party reference path kept aside: `cellxgene/`
 
 ## MVP Scope
 
@@ -27,6 +29,7 @@ MR-guided single-cell evidence viewer for the four-organ atlas. The current impl
   - forest overview PNG
   - MR robustness PNG
   - Excel download
+- Result table is now paginated in the active UI
 - Gene route exposes:
   - feature plot
   - density/organ/celltype evidence plots
@@ -46,10 +49,10 @@ MR-guided single-cell evidence viewer for the four-organ atlas. The current impl
 
 ```bash
 conda activate spatial
-cd /home/charles/MR/visualization/cellxgene
+cd /home/charles/MR/visualization
 export SCMR_RESULTS_ROOT=/home/charles/MR/MR_analysis/results
 export SCMR_H5AD_PATH=/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad
-python3 run.py --host 127.0.0.1 --port 18080
+python3 visualization_app/run.py --host 127.0.0.1 --port 18080
 ```
 
 ## Verified Example
@@ -65,3 +68,14 @@ python3 run.py --host 127.0.0.1 --port 18080
 - Requirements/design entry: `AGENT.md`
 - Product/API design: `scMR_streaming_MVP_技术设计文档v3.md`
 - Verification commands: `TEST.md`
+
+## Current UX Direction
+
+- search setup, MR results, and gene evidence are split into separate views
+- MR result rows are paginated client-side
+- active frontend ownership has been moved out of the third-party `cellxgene/static/*` tree
+
+
+#how to start
+-  bash /home/charles/MR/visualization/scripts/start_mvp_server.sh
+-  http://127.0.0.1:18080

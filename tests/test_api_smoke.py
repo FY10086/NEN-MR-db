@@ -76,7 +76,7 @@ class APISmokeTests(unittest.TestCase):
         os.environ["SCMR_RESULTS_ROOT"] = str(self.results_root)
         os.environ["SCMR_H5AD_PATH"] = str(self.h5ad_path)
 
-        module = importlib.import_module("cellxgene.backend.api")
+        module = importlib.import_module("visualization_app.backend.api")
         self.api = importlib.reload(module)
         self.client = TestClient(self.api.app)
 

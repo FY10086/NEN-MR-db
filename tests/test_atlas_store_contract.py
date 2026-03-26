@@ -5,7 +5,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from cellxgene.backend.atlas_store import AtlasStore
+from visualization_app.backend.atlas_store import AtlasStore
 
 
 def build_fixture_h5ad(path: Path) -> None:

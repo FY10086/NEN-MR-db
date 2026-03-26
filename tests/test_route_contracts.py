@@ -1,6 +1,6 @@
 import unittest
 
-from cellxgene.backend.mr_catalog import (
+from visualization_app.backend.mr_catalog import (
     default_organ_for_dataset,
     resolve_celltype_source_column,
 )

@@ -24,7 +24,7 @@ Expected:
 ## 2. CLI Help Check
 
 ```bash
-python3 cellxgene/run.py --help
+python3 visualization_app/run.py --help
 ```
 
 Expected:
@@ -34,8 +34,8 @@ Expected:
 ## 3. Service Startup Smoke
 
 ```bash
-cd /home/charles/MR/visualization/cellxgene
-python3 run.py --host 127.0.0.1 --port 18080
+cd /home/charles/MR/visualization
+python3 visualization_app/run.py --host 127.0.0.1 --port 18080
 ```
 
 Expected:
@@ -121,3 +121,13 @@ PY
 Expected:
 - `default_organ == ALL`
 - `celltype_source_column == celltype_manual`
+
+## 8. Frontend Contract Smoke
+
+```bash
+python3 -m unittest tests.test_frontend_contract -v
+```
+
+Expected:
+- active frontend contract points at `visualization_app/static/index.html`
+- layout includes split views and pagination controls

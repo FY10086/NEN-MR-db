@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cellxgene.backend.mr_catalog import (
+from visualization_app.backend.mr_catalog import (
     MRCatalog,
     build_dataset_display_name,
     discover_methods,
