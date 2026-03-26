@@ -19,7 +19,7 @@ python3 -m unittest discover -s tests -v
 
 Expected:
 - all tests pass
-- current total is `18 tests`
+- current total is `20 tests`
 
 ## 2. CLI Help Check
 
@@ -131,3 +131,4 @@ python3 -m unittest tests.test_frontend_contract -v
 Expected:
 - active frontend contract points at `visualization_app/static/index.html`
 - layout includes split views and pagination controls
+- rebuilt UI still preserves the same core DOM ids used by the current SPA script

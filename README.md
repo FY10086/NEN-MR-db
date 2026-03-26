@@ -12,6 +12,7 @@ MR-guided single-cell evidence viewer for the four-organ atlas. The current impl
 - Current cancer routing rule: `(Mixed) Pan-cancer -> organ = ALL`
 - Active frontend path: `visualization_app/static/*`
 - Third-party reference path kept aside: `cellxgene/`
+- Frontend milestone: dynamic editorial-style single-page workspace
 
 ## MVP Scope
 
@@ -74,6 +75,8 @@ python3 visualization_app/run.py --host 127.0.0.1 --port 18080
 - search setup, MR results, and gene evidence are split into separate views
 - MR result rows are paginated client-side
 - active frontend ownership has been moved out of the third-party `cellxgene/static/*` tree
+- the active UI now uses a dynamic editorial/analysis-desk layout instead of a plain dashboard
+- mouse-responsive background motion and live query/gene summaries are part of the current frontend layer
 
 
 #how to start

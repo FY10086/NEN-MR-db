@@ -48,14 +48,15 @@ function fetchJson(url, options = {}) {
 
 async function init() {
     try {
+        bindAmbientPointer();
         setQueryBusy(false);
         const [datasetPayload, methodPayload] = await Promise.all([api.getDatasets(), api.getMethods()]);
         state.datasets = datasetPayload.datasets || [];
         state.methods = methodPayload.methods || [];
+        bindEvents();
         renderDatasetOptions();
         renderMethodOptions();
         renderDatasetCatalog();
-        bindEvents();
         toggleThresholdState();
         syncSidebarSnapshot();
         showView("landing");
@@ -91,6 +92,7 @@ function onDatasetChange() {
 
 function showView(viewName) {
     state.view = viewName;
+    document.body.dataset.view = viewName;
     toggleSection("landing-view", viewName !== "landing");
     toggleSection("results-view", viewName !== "results");
     toggleSection("gene-view", viewName !== "gene");
@@ -132,6 +134,7 @@ function renderDatasetOptions() {
     select.innerHTML = state.datasets
         .map((dataset) => `<option value="${escapeHtml(dataset.dataset_id)}">${escapeHtml(dataset.display_name)} | ${escapeHtml(dataset.dataset_id)}</option>`)
         .join("");
+    document.getElementById("hero-dataset-total").textContent = `${state.datasets.length} loaded`;
     updateQueryStateBadge();
 }
 
@@ -140,10 +143,10 @@ function renderDatasetCatalog() {
     const selected = document.getElementById("dataset-select")?.value;
     document.getElementById("dataset-count").textContent = `${state.datasets.length} records`;
     list.innerHTML = state.datasets
-        .map((dataset) => {
+        .map((dataset, index) => {
             const activeClass = dataset.dataset_id === selected ? "active" : "";
             return `
-                <article class="dataset-card ${activeClass}">
+                <article class="dataset-card ${activeClass}" style="--item-index:${index}">
                     <button class="catalog-pick" type="button" data-dataset="${escapeHtml(dataset.dataset_id)}">
                         <div>
                             <div class="dataset-name">${escapeHtml(dataset.display_name)}</div>
@@ -262,6 +265,8 @@ function renderTablePage() {
     state.page = Math.min(Math.max(1, state.page), totalPages);
     const start = (state.page - 1) * PAGE_SIZE;
     const pageRows = rows.slice(start, start + PAGE_SIZE);
+    const visibleStart = rows.length ? start + 1 : 0;
+    const visibleEnd = start + pageRows.length;
 
     const body = document.getElementById("results-table-body");
     body.innerHTML = pageRows.length
@@ -288,6 +293,7 @@ function renderTablePage() {
     });
 
     document.getElementById("page-indicator").textContent = `Page ${state.page} / ${totalPages}`;
+    document.getElementById("results-window-range").textContent = `Rows ${visibleStart}-${visibleEnd}`;
     document.getElementById("page-prev").disabled = state.page <= 1;
     document.getElementById("page-next").disabled = state.page >= totalPages;
 }
@@ -328,6 +334,7 @@ function renderGeneView() {
     } else {
         emptyState.classList.add("hidden");
     }
+    updateGeneFilterSummary();
     updateGeneImages();
 }
 
@@ -364,6 +371,7 @@ function updateGeneFilters() {
     state.geneFilters.organ = document.getElementById("gene-organ-filter").value || "ALL";
     state.geneFilters.condition_group = document.getElementById("gene-condition-filter").value;
     state.geneFilters.celltype = document.getElementById("gene-celltype-filter").value;
+    updateGeneFilterSummary();
     updateGeneImages();
 }
 
@@ -395,10 +403,19 @@ function setDownloadLink(linkId, href, filename) {
 function setQueryBusy(busy) {
     const button = document.getElementById("run-query");
     const badge = document.getElementById("query-state-badge");
+    document.body.dataset.busy = busy ? "true" : "false";
     button.disabled = busy;
     button.textContent = busy ? "Running..." : "Run MR Query";
     badge.textContent = busy ? "Running" : buildIdleBadgeText();
     badge.classList.toggle("busy", busy);
+}
+
+function updateGeneFilterSummary() {
+    const organ = state.geneFilters.organ || "ALL";
+    const condition = state.geneFilters.condition_group || "Any";
+    const celltype = state.geneFilters.celltype || "Any";
+    document.getElementById("gene-current-organ").textContent = `Organ: ${organ}`;
+    document.getElementById("gene-current-filters").textContent = `Condition / Celltype: ${condition} / ${celltype}`;
 }
 
 function updateQueryStateBadge() {
@@ -444,6 +461,15 @@ function showToast(message) {
     toast.classList.add("active");
     clearTimeout(showToast.timer);
     showToast.timer = setTimeout(() => toast.classList.remove("active"), 3200);
+}
+
+function bindAmbientPointer() {
+    document.addEventListener("pointermove", (event) => {
+        const x = `${(event.clientX / window.innerWidth) * 100}%`;
+        const y = `${(event.clientY / window.innerHeight) * 100}%`;
+        document.documentElement.style.setProperty("--pointer-x", x);
+        document.documentElement.style.setProperty("--pointer-y", y);
+    });
 }
 
 document.addEventListener("DOMContentLoaded", init);

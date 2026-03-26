@@ -6,118 +6,190 @@
     <title>scMR Viewer</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500;6..96,600;6..96,700&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
-<body>
+<body data-view="landing">
+    <div class="ambient-shell" aria-hidden="true">
+        <div class="ambient ambient-a"></div>
+        <div class="ambient ambient-b"></div>
+        <div class="ambient ambient-c"></div>
+        <div class="grain-layer"></div>
+    </div>
+
     <div class="app-shell">
         <aside class="sidebar">
-            <div class="brand-block">
-                <p class="eyebrow">scMR Evidence Console</p>
-                <h1>MR-guided gene evidence, structured like an analysis desk instead of a poster.</h1>
-                <p class="sidebar-copy">
-                    Filter datasets, inspect ranked MR records, then drill into atlas-linked single-cell evidence without leaving the same workspace.
-                </p>
+            <div class="sidebar-inner">
+                <section class="brand-block">
+                    <p class="eyebrow">scMR Signal Atlas</p>
+                    <h1>Move from statistical signal to single-cell evidence inside one living research canvas.</h1>
+                    <p class="sidebar-copy">
+                        This interface is designed like an editorial evidence wall: one side for building the query, one side for reading the consequence.
+                    </p>
+                    <div class="brand-band">
+                        <span class="brand-pill">MR filtering</span>
+                        <span class="brand-pill">Atlas routing</span>
+                        <span class="brand-pill">Export-ready</span>
+                    </div>
+                </section>
+
+                <nav class="view-rail" aria-label="Workflow">
+                    <button id="nav-landing" class="rail-chip active" type="button">Search</button>
+                    <button id="nav-results" class="rail-chip" type="button" disabled>Results</button>
+                    <button id="nav-gene" class="rail-chip" type="button" disabled>Gene</button>
+                </nav>
+
+                <section class="sidebar-panel query-panel">
+                    <div class="panel-kicker">
+                        <span class="eyebrow">Query Builder</span>
+                        <span id="query-state-badge" class="status-pill">Idle</span>
+                    </div>
+
+                    <div class="panel-lead">
+                        <h2>Build the evidence route.</h2>
+                        <p>Select the dataset, define the signal threshold, and narrow the MR method set before opening the evidence boards.</p>
+                    </div>
+
+                    <label class="control-block">
+                        <span>MR Dataset</span>
+                        <select id="dataset-select"></select>
+                    </label>
+
+                    <div class="control-grid">
+                        <label class="control-block">
+                            <span>Significance</span>
+                            <select id="significance-mode">
+                                <option value="none">None</option>
+                                <option value="pval">p &lt; threshold</option>
+                                <option value="fdr">fdr &lt; threshold</option>
+                            </select>
+                        </label>
+
+                        <label class="control-block">
+                            <span>Threshold</span>
+                            <input id="significance-threshold" type="number" min="0" max="1" step="0.001" value="0.05">
+                        </label>
+                    </div>
+
+                    <div class="control-block">
+                        <span>MR Methods</span>
+                        <div id="method-options" class="method-grid"></div>
+                    </div>
+
+                    <button id="run-query" class="primary-btn" type="button">Run MR Query</button>
+                </section>
+
+                <section class="sidebar-panel compact-panel">
+                    <div class="panel-kicker">
+                        <span class="eyebrow">Session Snapshot</span>
+                    </div>
+
+                    <div class="snapshot-grid">
+                        <article class="snapshot-card snapshot-wide">
+                            <span class="snapshot-label">Dataset</span>
+                            <strong id="active-dataset-label">Not selected</strong>
+                        </article>
+                        <article class="snapshot-card">
+                            <span class="snapshot-label">Rows</span>
+                            <strong id="matched-rows">0</strong>
+                        </article>
+                        <article class="snapshot-card">
+                            <span class="snapshot-label">Gene Scope</span>
+                            <strong id="gene-default-organ">-</strong>
+                        </article>
+                    </div>
+                </section>
+
+                <section class="sidebar-panel note-panel">
+                    <div class="panel-kicker">
+                        <span class="eyebrow">Reading Mode</span>
+                    </div>
+                    <p class="sidebar-copy">
+                        The layout shifts from selection to evidence review to gene-level canvas. Each stage keeps the previous context visible instead of sending you to a disconnected page.
+                    </p>
+                </section>
             </div>
-
-            <nav class="view-rail" aria-label="Workflow">
-                <button id="nav-landing" class="rail-chip active" type="button">Search</button>
-                <button id="nav-results" class="rail-chip" type="button" disabled>Results</button>
-                <button id="nav-gene" class="rail-chip" type="button" disabled>Gene</button>
-            </nav>
-
-            <section class="sidebar-panel">
-                <div class="panel-kicker">
-                    <span class="eyebrow">Query Builder</span>
-                    <span id="query-state-badge" class="status-pill">Idle</span>
-                </div>
-
-                <label class="control-block">
-                    <span>MR Dataset</span>
-                    <select id="dataset-select"></select>
-                </label>
-
-                <div class="control-grid">
-                    <label class="control-block">
-                        <span>Significance</span>
-                        <select id="significance-mode">
-                            <option value="none">None</option>
-                            <option value="pval">p &lt; threshold</option>
-                            <option value="fdr">fdr &lt; threshold</option>
-                        </select>
-                    </label>
-
-                    <label class="control-block">
-                        <span>Threshold</span>
-                        <input id="significance-threshold" type="number" min="0" max="1" step="0.001" value="0.05">
-                    </label>
-                </div>
-
-                <div class="control-block">
-                    <span>MR Methods</span>
-                    <div id="method-options" class="method-grid"></div>
-                </div>
-
-                <button id="run-query" class="primary-btn" type="button">Run MR Query</button>
-            </section>
-
-            <section class="sidebar-panel compact-panel">
-                <div class="panel-kicker">
-                    <span class="eyebrow">Session Snapshot</span>
-                </div>
-                <div class="snapshot-grid">
-                    <article class="snapshot-card">
-                        <span class="snapshot-label">Dataset</span>
-                        <strong id="active-dataset-label">Not selected</strong>
-                    </article>
-                    <article class="snapshot-card">
-                        <span class="snapshot-label">Rows</span>
-                        <strong id="matched-rows">0</strong>
-                    </article>
-                    <article class="snapshot-card">
-                        <span class="snapshot-label">Gene Scope</span>
-                        <strong id="gene-default-organ">-</strong>
-                    </article>
-                </div>
-            </section>
         </aside>
 
         <main class="workspace">
             <section id="landing-view" class="view-panel">
-                <header class="workspace-head">
-                    <div>
+                <header class="workspace-hero">
+                    <div class="hero-copy">
                         <p class="eyebrow">Dataset Search</p>
-                        <h2>Choose a study, set the signal rule, and scan the atlas routing before querying.</h2>
+                        <h2>Choose a study and set the signal rule before stepping into the ranked evidence gallery.</h2>
+                        <p class="workspace-copy">
+                            The search stage is designed as a briefing board: study inventory on the left, route summary on the right, no dead ends between states.
+                        </p>
                     </div>
-                    <div class="hero-metrics">
-                        <article class="metric-card">
+
+                    <div class="hero-boards">
+                        <article class="hero-board hero-board-primary">
                             <span class="metric-label">Workflow</span>
                             <strong>Search → Results → Gene</strong>
+                            <p>One persistent interface for query construction, evidence ranking, and atlas-linked inspection.</p>
                         </article>
-                        <article class="metric-card">
-                            <span class="metric-label">View Style</span>
-                            <strong>Workbench / Console</strong>
+                        <article class="hero-board">
+                            <span class="metric-label">Datasets</span>
+                            <strong id="hero-dataset-total">0 loaded</strong>
+                            <p>The catalog is live. Picking a card updates the query builder immediately.</p>
+                        </article>
+                        <article class="hero-board">
+                            <span class="metric-label">Design Direction</span>
+                            <strong>Editorial atlas / signal room</strong>
+                            <p>Warm paper surfaces, dark framing, live motion, and compact scientific summaries.</p>
                         </article>
                     </div>
                 </header>
 
-                <section class="section-card">
-                    <div class="card-head">
-                        <div>
-                            <p class="eyebrow">Dataset Catalog</p>
-                            <h3>Available MR result sets</h3>
+                <div class="landing-layout">
+                    <section class="section-card catalog-card">
+                        <div class="card-head">
+                            <div>
+                                <p class="eyebrow">Dataset Catalog</p>
+                                <h3>Available MR result sets</h3>
+                            </div>
+                            <span id="dataset-count" class="meta-chip">0 records</span>
                         </div>
-                        <span id="dataset-count" class="meta-chip">0 records</span>
-                    </div>
-                    <div id="dataset-catalog-list" class="dataset-catalog"></div>
-                </section>
+                        <div id="dataset-catalog-list" class="dataset-catalog"></div>
+                    </section>
+
+                    <aside class="landing-side">
+                        <article class="section-card spotlight-card">
+                            <div class="card-head">
+                                <div>
+                                    <p class="eyebrow">Why This Layout</p>
+                                    <h3>Query first, interpretation second.</h3>
+                                </div>
+                            </div>
+                            <p class="workspace-copy">
+                                The interface avoids burying the table under controls. Filtering stays in the left rail, while the main stage remains dedicated to evidence reading and atlas context.
+                            </p>
+                        </article>
+
+                        <article class="section-card spotlight-card">
+                            <div class="card-head">
+                                <div>
+                                    <p class="eyebrow">Output Modes</p>
+                                    <h3>Fast scan, then export.</h3>
+                                </div>
+                            </div>
+                            <div class="mini-metrics">
+                                <span class="meta-pill">Forest PNG</span>
+                                <span class="meta-pill">Robustness PNG</span>
+                                <span class="meta-pill">Excel</span>
+                                <span class="meta-pill">2 × 2 Canvas</span>
+                                <span class="meta-pill">PDF</span>
+                            </div>
+                        </article>
+                    </aside>
+                </div>
             </section>
 
             <section id="results-view" class="view-panel hidden">
-                <header class="workspace-head">
-                    <div>
+                <header class="workspace-hero workspace-hero-tight">
+                    <div class="hero-copy">
                         <p class="eyebrow">Result Review</p>
-                        <h2>Inspect ranked MR rows, then open the single-gene evidence board.</h2>
+                        <h2>Read the ranked MR table like a briefing sheet, then open the gene evidence wall.</h2>
                         <p id="query-summary" class="workspace-copy"></p>
                     </div>
                     <div class="workspace-actions">
@@ -138,6 +210,10 @@
                     <article class="ribbon-card">
                         <span class="metric-label">Threshold</span>
                         <strong id="summary-threshold">none</strong>
+                    </article>
+                    <article class="ribbon-card ribbon-card-wide">
+                        <span class="metric-label">Reading Window</span>
+                        <strong id="results-window-range">Rows 0-0</strong>
                     </article>
                 </section>
 
@@ -176,7 +252,7 @@
                     </section>
 
                     <aside class="results-side">
-                        <article class="section-card evidence-card">
+                        <article class="section-card evidence-card evidence-card-large">
                             <div class="card-head">
                                 <div>
                                     <p class="eyebrow">Overview Figure</p>
@@ -202,8 +278,8 @@
             </section>
 
             <section id="gene-view" class="view-panel hidden">
-                <header class="workspace-head">
-                    <div>
+                <header class="workspace-hero workspace-hero-tight">
+                    <div class="hero-copy">
                         <p class="eyebrow">Gene Evidence</p>
                         <h2 id="gene-title">Gene detail</h2>
                         <p id="gene-subtitle" class="workspace-copy"></p>
@@ -215,35 +291,53 @@
                     </div>
                 </header>
 
-                <section class="section-card">
-                    <div class="card-head">
-                        <div>
-                            <p class="eyebrow">Context Filters</p>
-                            <h3>Atlas evidence scope</h3>
+                <div class="gene-top-grid">
+                    <section class="section-card filter-card">
+                        <div class="card-head">
+                            <div>
+                                <p class="eyebrow">Context Filters</p>
+                                <h3>Atlas evidence scope</h3>
+                            </div>
+                            <div id="gene-meta-pills" class="meta-pills"></div>
                         </div>
-                        <div id="gene-meta-pills" class="meta-pills"></div>
-                    </div>
 
-                    <div class="filter-grid compact">
-                        <label class="control-block">
-                            <span>Organ</span>
-                            <select id="gene-organ-filter"></select>
-                        </label>
-                        <label class="control-block">
-                            <span>Condition Group</span>
-                            <select id="gene-condition-filter"></select>
-                        </label>
-                        <label class="control-block">
-                            <span>Celltype</span>
-                            <select id="gene-celltype-filter"></select>
-                        </label>
-                    </div>
+                        <div class="filter-grid compact">
+                            <label class="control-block">
+                                <span>Organ</span>
+                                <select id="gene-organ-filter"></select>
+                            </label>
+                            <label class="control-block">
+                                <span>Condition Group</span>
+                                <select id="gene-condition-filter"></select>
+                            </label>
+                            <label class="control-block">
+                                <span>Celltype</span>
+                                <select id="gene-celltype-filter"></select>
+                            </label>
+                        </div>
 
-                    <div id="gene-empty-state" class="empty-state hidden"></div>
-                </section>
+                        <div id="gene-empty-state" class="empty-state hidden"></div>
+                    </section>
+
+                    <aside class="section-card gene-note-card">
+                        <div class="card-head">
+                            <div>
+                                <p class="eyebrow">Canvas Logic</p>
+                                <h3>Four synchronized plot lenses.</h3>
+                            </div>
+                        </div>
+                        <p class="workspace-copy">
+                            This stage keeps the same filtered context across feature, density, organ, and celltype views, so export output matches what you inspected on screen.
+                        </p>
+                        <div class="mini-metrics">
+                            <span class="meta-pill" id="gene-current-organ">Organ: ALL</span>
+                            <span class="meta-pill" id="gene-current-filters">Condition / Celltype: Any</span>
+                        </div>
+                    </aside>
+                </div>
 
                 <section class="canvas-grid">
-                    <article class="section-card canvas-card">
+                    <article class="section-card canvas-card canvas-card-feature">
                         <div class="card-head">
                             <div>
                                 <p class="eyebrow">Plot A</p>
