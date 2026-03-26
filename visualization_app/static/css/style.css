@@ -311,6 +311,29 @@ th,
     justify-content: space-between;
 }
 
+.query-panel {
+    display: grid;
+    gap: 16px;
+}
+
+.query-panel > .panel-kicker {
+    margin-bottom: 2px;
+}
+
+.query-panel > .panel-lead {
+    gap: 6px;
+    margin-bottom: 2px;
+}
+
+.query-panel > .control-block,
+.query-panel > .control-grid {
+    margin-top: 2px;
+}
+
+.query-panel > .primary-btn {
+    margin-top: 4px;
+}
+
 .brand-band {
     margin-top: 18px;
 }
