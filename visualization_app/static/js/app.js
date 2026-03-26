@@ -1,5 +1,7 @@
 const PAGE_SIZE = 12;
 const hasGsap = typeof window.gsap !== "undefined";
+const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const shouldAnimate = hasGsap && !prefersReducedMotion;
 
 const state = {
     datasets: [],
@@ -451,8 +453,8 @@ function setQueryBusy(busy) {
     badge.textContent = busy ? "Running" : buildIdleBadgeText();
     badge.classList.toggle("busy", busy);
 
-    if (busy && hasGsap) {
-        window.gsap.fromTo(button, {scale: 1}, {scale: 0.985, yoyo: true, repeat: 1, duration: 0.16});
+    if (busy && shouldAnimate) {
+        window.gsap.fromTo(button, {scale: 1}, {scale: 0.992, yoyo: true, repeat: 1, duration: 0.1});
     }
 }
 
@@ -520,7 +522,7 @@ function showToast(message) {
 }
 
 function animateView(viewName) {
-    if (!hasGsap) {
+    if (!shouldAnimate) {
         return;
     }
     const panel = document.getElementById(`${viewName}-view`);
@@ -529,16 +531,16 @@ function animateView(viewName) {
     }
     const nodes = panel.querySelectorAll(":scope > .workspace-hero, :scope > .summary-ribbon, :scope > .results-layout, :scope > .gene-top-grid, :scope > .canvas-grid, :scope > .landing-layout");
     window.gsap.killTweensOf(nodes);
-    window.gsap.fromTo(nodes, {opacity: 0, y: 12}, {opacity: 1, y: 0, duration: 0.28, stagger: 0.04, ease: "power1.out"});
+    window.gsap.fromTo(nodes, {opacity: 0.985, y: 3}, {opacity: 1, y: 0, duration: 0.1, stagger: 0.01, ease: "none"});
 }
 
 function animateTableRows() {
-    if (!hasGsap) {
+    if (!shouldAnimate) {
         return;
     }
     const rows = document.querySelectorAll("#results-table-body tr");
-    window.gsap.set(rows, {opacity: 0, y: 10});
-    window.gsap.to(rows, {opacity: 1, y: 0, duration: 0.18, stagger: 0.018, ease: "power1.out"});
+    window.gsap.set(rows, {opacity: 0.995});
+    window.gsap.to(rows, {opacity: 1, duration: 0.06, stagger: 0.004, ease: "none"});
 }
 
 function findDataset(datasetId) {
