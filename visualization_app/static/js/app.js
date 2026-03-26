@@ -49,7 +49,6 @@ function fetchJson(url, options = {}) {
 
 async function init() {
     try {
-        bindAmbientPointer();
         bindEvents();
         setQueryBusy(false);
 
@@ -136,7 +135,7 @@ function navigateRail(targetView) {
 function renderDatasetOptions() {
     const select = document.getElementById("dataset-select");
     select.innerHTML = state.datasets
-        .map((dataset) => `<option value="${escapeHtml(dataset.dataset_id)}">${escapeHtml(compactDatasetLabel(dataset))} · ${escapeHtml(datasetSourceLabel(dataset))}</option>`)
+        .map((dataset) => `<option value="${escapeHtml(dataset.dataset_id)}">${escapeHtml(datasetBadgeLabel(dataset))}</option>`)
         .join("");
     document.getElementById("hero-dataset-total").textContent = `${state.datasets.length} loaded`;
     updateQueryStateBadge();
@@ -152,13 +151,16 @@ function renderDatasetCatalog() {
             return `
                 <article class="dataset-card ${activeClass}" style="--item-index:${index}">
                     <button class="catalog-pick" type="button" data-dataset="${escapeHtml(dataset.dataset_id)}">
-                        <div>
-                            <div class="dataset-name">${escapeHtml(compactDatasetLabel(dataset))}</div>
-                            <div class="dataset-id">${escapeHtml(dataset.dataset_id)}</div>
+                        <div class="dataset-copy">
+                            <div class="dataset-name" title="${escapeHtml(compactDatasetLabel(dataset))}">${escapeHtml(compactDatasetLabel(dataset))}</div>
+                            <div class="dataset-id" title="${escapeHtml(dataset.dataset_id)}">${escapeHtml(dataset.dataset_id)}</div>
                         </div>
-                        <p class="dataset-meta">${escapeHtml(datasetSourceLabel(dataset))} · atlas preset ${escapeHtml((dataset.default_organ || "manual").toUpperCase())}</p>
+                        <div class="dataset-meta-row">
+                            <span class="dataset-chip">${escapeHtml(datasetSourceLabel(dataset))}</span>
+                            <span class="dataset-chip">${escapeHtml(datasetTag(dataset))}</span>
+                        </div>
                         <div class="dataset-footer">
-                            <span class="dataset-organ">${escapeHtml(dataset.default_organ || "manual organ")}</span>
+                            <span class="dataset-organ" title="atlas preset ${escapeHtml((dataset.default_organ || "manual").toUpperCase())}">atlas · ${escapeHtml((dataset.default_organ || "manual").toUpperCase())}</span>
                             <span class="meta-chip">Select</span>
                         </div>
                     </button>
@@ -256,7 +258,7 @@ async function runQuery() {
 function renderResultView() {
     const dataset = findDataset(state.query.dataset_id);
     document.getElementById("query-summary").textContent =
-        `${compactDatasetLabel(dataset)} · ${state.query.significance_mode} · ${state.result.row_count} rows`;
+        `${datasetBadgeLabel(dataset)} · ${state.query.significance_mode} · ${state.result.row_count} rows`;
     document.getElementById("summary-row-count").textContent = String(state.result.row_count);
     document.getElementById("summary-methods").textContent = state.query.methods.join(", ");
     document.getElementById("summary-threshold").textContent = formatThresholdLabel();
@@ -333,7 +335,7 @@ async function openGene(gene) {
 
 function renderGeneView() {
     document.getElementById("gene-title").textContent = `${state.gene} evidence board`;
-    document.getElementById("gene-subtitle").textContent = `${compactDatasetLabel(findDataset(state.query.dataset_id))} · celltype source: ${state.geneContext.celltype_source_column}`;
+    document.getElementById("gene-subtitle").textContent = `${datasetBadgeLabel(findDataset(state.query.dataset_id))} · celltype source: ${state.geneContext.celltype_source_column}`;
     renderSelect("gene-organ-filter", state.geneContext.organ_options, state.geneFilters.organ, false, "ALL");
     renderSelect("gene-condition-filter", state.geneContext.condition_group_options, "", true, "");
     renderSelect("gene-celltype-filter", state.geneContext.celltype_options, "", true, "");
@@ -362,7 +364,7 @@ function renderGeneMeta() {
 
 function syncSidebarSnapshot() {
     const datasetId = document.getElementById("dataset-select")?.value || "";
-    const datasetValue = datasetId ? compactDatasetLabel(findDataset(datasetId)) : "Not selected";
+    const datasetValue = datasetId ? datasetBadgeLabel(findDataset(datasetId)) : "Not selected";
     document.getElementById("active-dataset-label").textContent = datasetValue;
     document.getElementById("matched-rows").textContent = state.result ? String(state.result.row_count) : "0";
     document.getElementById("gene-default-organ").textContent =
@@ -471,7 +473,7 @@ function updateQueryStateBadge() {
 
 function buildIdleBadgeText() {
     const payload = collectQueryPayload();
-    const datasetShort = payload.dataset_id ? compactDatasetLabel(findDataset(payload.dataset_id)).slice(0, 18) : "Idle";
+    const datasetShort = payload.dataset_id ? datasetBadgeLabel(findDataset(payload.dataset_id)).slice(0, 22) : "Idle";
     return `${datasetShort} / ${payload.significance_mode}`;
 }
 
@@ -517,27 +519,6 @@ function showToast(message) {
     showToast.timer = setTimeout(() => toast.classList.remove("active"), 3200);
 }
 
-function bindAmbientPointer() {
-    if (!window.matchMedia("(pointer:fine)").matches) {
-        return;
-    }
-    let rafId = 0;
-    let nextX = "50%";
-    let nextY = "30%";
-    document.addEventListener("pointermove", (event) => {
-        nextX = `${(event.clientX / window.innerWidth) * 100}%`;
-        nextY = `${(event.clientY / window.innerHeight) * 100}%`;
-        if (rafId) {
-            return;
-        }
-        rafId = window.requestAnimationFrame(() => {
-            document.documentElement.style.setProperty("--pointer-x", nextX);
-            document.documentElement.style.setProperty("--pointer-y", nextY);
-            rafId = 0;
-        });
-    });
-}
-
 function animateView(viewName) {
     if (!hasGsap) {
         return;
@@ -569,22 +550,66 @@ function findDataset(datasetId) {
 }
 
 function compactDatasetLabel(dataset) {
-    const display = (dataset?.display_name || dataset?.dataset_id || "").trim();
-    if (!display) {
+    const datasetId = dataset?.dataset_id || "";
+    if (!datasetId) {
         return "Dataset";
     }
-    if (display === "finngen-cancertype") {
-        return "FinnGen";
+    if (datasetId.includes("C3_")) {
+        const organToken = (datasetId.match(/C3_([A-Z_]+?)_NEUROENDO/) || [])[1] || "C3";
+        return `FinnGen ${humanizeToken(organToken)}`;
     }
-    return display
-        .replace(/^GWAScatalog-/, "")
-        .replace(/_cancer$/i, "")
-        .replace(/_/g, " ");
+    if (datasetId.includes("Mix_cancer")) {
+        return "GWAS Pan-cancer";
+    }
+    const cancerToken = (datasetId.match(/GCST\d+_(.+?)\.csv$/i) || [])[1] || datasetId.replace(".csv", "");
+    return `GWAS ${humanizeCancerToken(cancerToken)}`;
 }
 
 function datasetSourceLabel(dataset) {
     const display = dataset?.display_name || "";
     return display === "finngen-cancertype" ? "FinnGen" : "GWAS Catalog";
+}
+
+function datasetTag(dataset) {
+    const datasetId = dataset?.dataset_id || "";
+    const gcstMatch = datasetId.match(/GCST\d+/i);
+    if (gcstMatch) {
+        return gcstMatch[0].toUpperCase();
+    }
+    if (datasetId.includes("C3")) {
+        return "C3";
+    }
+    return datasetId.replace(".csv", "").slice(0, 18);
+}
+
+function datasetBadgeLabel(dataset) {
+    return `${compactDatasetLabel(dataset)} · ${datasetTag(dataset)}`;
+}
+
+function humanizeToken(value) {
+    return String(value)
+        .toLowerCase()
+        .split("_")
+        .filter(Boolean)
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(" ");
+}
+
+function humanizeCancerToken(value) {
+    const normalized = String(value)
+        .replace(/_cancer$/i, "")
+        .replace(/_African_American$/i, " AA")
+        .replace(/_/g, " ");
+    return normalized
+        .split(" ")
+        .filter(Boolean)
+        .map((part) => {
+            if (part.toUpperCase() === "AA") {
+                return "AA";
+            }
+            return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+        })
+        .join(" ");
 }
 
 document.addEventListener("DOMContentLoaded", init);

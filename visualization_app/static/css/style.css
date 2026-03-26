@@ -61,10 +61,9 @@ body::before {
     inset: 0;
     pointer-events: none;
     background:
-        radial-gradient(circle at var(--pointer-x) var(--pointer-y), rgba(255, 188, 132, 0.09), transparent 16%),
         linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
         linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
-    background-size: auto, 44px 44px, 44px 44px;
+    background-size: 44px 44px, 44px 44px;
     mask-image: radial-gradient(circle at center, black 32%, transparent 100%);
 }
 
@@ -569,6 +568,7 @@ option {
     background:
         linear-gradient(180deg, rgba(22, 27, 30, 0.92), rgba(17, 20, 23, 0.88)),
         linear-gradient(135deg, rgba(255, 255, 255, 0.05), transparent);
+    overflow: hidden;
 }
 
 .hero-board-primary {
@@ -611,6 +611,11 @@ option {
     min-height: 100%;
 }
 
+.catalog-card > .card-head,
+.table-card > .card-head {
+    margin-bottom: 14px;
+}
+
 .spotlight-card {
     min-height: 220px;
 }
@@ -625,19 +630,13 @@ option {
 
 .dataset-card {
     position: relative;
+    min-width: 0;
+    overflow: hidden;
     transition: transform 180ms ease, border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
 }
 
 .dataset-card::before {
-    content: "";
-    position: absolute;
-    inset: auto 16px 16px auto;
-    width: 70px;
-    height: 70px;
-    border-right: 1px solid rgba(255, 255, 255, 0.12);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 0 0 20px 0;
-    pointer-events: none;
+    content: none;
 }
 
 .dataset-card:hover {
@@ -654,31 +653,90 @@ option {
 }
 
 .catalog-pick {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 10px;
     width: 100%;
+    min-width: 0;
+    height: 100%;
     padding: 14px;
     color: inherit;
     background: transparent;
     text-align: left;
+    align-items: stretch;
+}
+
+.dataset-copy {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
 }
 
 .dataset-name {
     font-size: 1rem;
     font-weight: 800;
-    line-height: 1.35;
+    line-height: 1.3;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .dataset-id {
     font-family: "IBM Plex Mono", monospace;
     color: var(--text-muted);
     font-size: 0.75rem;
-    line-height: 1.45;
+    line-height: 1.35;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dataset-meta-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+
+.dataset-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.7rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.dataset-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin-top: auto;
 }
 
 .dataset-organ {
     background: var(--teal-soft);
     color: #ccecee;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dataset-footer .meta-chip {
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .summary-ribbon {
@@ -819,8 +877,8 @@ tbody tr:hover {
 .media-frame img {
     position: relative;
     z-index: 1;
-    opacity: 0;
-    transition: opacity 220ms ease;
+    opacity: 1;
+    transition: opacity 160ms ease;
 }
 
 .media-frame.is-loaded img {
@@ -831,12 +889,16 @@ tbody tr:hover {
     position: absolute;
     inset: 0;
     z-index: 2;
-    display: grid;
+    display: none;
     place-items: center;
     background:
         linear-gradient(90deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
     background-size: 200% 100%;
     animation: shimmer 1.8s linear infinite;
+}
+
+.media-frame.is-loading .media-loader {
+    display: grid;
 }
 
 .media-loader span {
