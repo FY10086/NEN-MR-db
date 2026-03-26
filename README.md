@@ -13,6 +13,7 @@ MR-guided single-cell evidence viewer for the four-organ atlas. The current impl
 - Active frontend path: `visualization_app/static/*`
 - Third-party reference path kept aside: `cellxgene/`
 - Frontend milestone: dynamic editorial-style single-page workspace
+- Frontend animation layer: local `GSAP` vendor asset served from `visualization_app/static/vendor/*`
 
 ## MVP Scope
 
@@ -77,6 +78,7 @@ python3 visualization_app/run.py --host 127.0.0.1 --port 18080
 - active frontend ownership has been moved out of the third-party `cellxgene/static/*` tree
 - the active UI now uses a dynamic editorial/analysis-desk layout instead of a plain dashboard
 - mouse-responsive background motion and live query/gene summaries are part of the current frontend layer
+- startup curtain, image skeleton loaders, and GSAP-powered view transitions are part of the current UX
 
 
 #how to start

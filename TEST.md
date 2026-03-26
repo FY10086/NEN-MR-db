@@ -31,6 +31,15 @@ Expected:
 - command exits successfully
 - help text includes `--host`, `--port`, `--workers`, `--reload`
 
+## 2.5 Frontend Script Syntax Check
+
+```bash
+npm run check:frontend
+```
+
+Expected:
+- JS syntax check exits successfully
+
 ## 3. Service Startup Smoke
 
 ```bash

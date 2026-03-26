@@ -1,4 +1,5 @@
 const PAGE_SIZE = 12;
+const hasGsap = typeof window.gsap !== "undefined";
 
 const state = {
     datasets: [],
@@ -10,6 +11,7 @@ const state = {
     gene: null,
     geneContext: null,
     loadingQuery: false,
+    startupHidden: false,
     geneFilters: {
         organ: "ALL",
         condition_group: "",
@@ -49,18 +51,23 @@ function fetchJson(url, options = {}) {
 async function init() {
     try {
         bindAmbientPointer();
+        bindEvents();
+        bindSurfaceTilt(document);
         setQueryBusy(false);
+
         const [datasetPayload, methodPayload] = await Promise.all([api.getDatasets(), api.getMethods()]);
         state.datasets = datasetPayload.datasets || [];
         state.methods = methodPayload.methods || [];
-        bindEvents();
+
         renderDatasetOptions();
         renderMethodOptions();
         renderDatasetCatalog();
         toggleThresholdState();
         syncSidebarSnapshot();
         showView("landing");
+        finishStartup();
     } catch (error) {
+        finishStartup();
         showToast(`Initialization failed: ${error.message}`);
     }
 }
@@ -97,6 +104,7 @@ function showView(viewName) {
     toggleSection("results-view", viewName !== "results");
     toggleSection("gene-view", viewName !== "gene");
     updateRail();
+    animateView(viewName);
 }
 
 function toggleSection(id, hidden) {
@@ -162,12 +170,16 @@ function renderDatasetCatalog() {
             `;
         })
         .join("");
+
     list.querySelectorAll(".catalog-pick").forEach((button) => {
         button.addEventListener("click", () => {
             document.getElementById("dataset-select").value = button.dataset.dataset;
             onDatasetChange();
         });
     });
+
+    bindSurfaceTilt(list);
+    animateDatasetCards();
 }
 
 function renderMethodOptions() {
@@ -192,7 +204,9 @@ function onMethodToggle(event) {
     const all = [...document.querySelectorAll('input[name="method"]')];
     if (changed.value === "ALL" && changed.checked) {
         all.forEach((node) => {
-            if (node.value !== "ALL") node.checked = false;
+            if (node.value !== "ALL") {
+                node.checked = false;
+            }
         });
         updateQueryStateBadge();
         return;
@@ -286,7 +300,7 @@ function renderTablePage() {
                 `
             )
             .join("")
-        : `<tr><td colspan="8">No rows matched the current filter.</td></tr>`;
+        : '<tr><td colspan="8">No rows matched the current filter.</td></tr>';
 
     body.querySelectorAll(".gene-link").forEach((button) => {
         button.addEventListener("click", () => openGene(button.dataset.gene));
@@ -296,10 +310,13 @@ function renderTablePage() {
     document.getElementById("results-window-range").textContent = `Rows ${visibleStart}-${visibleEnd}`;
     document.getElementById("page-prev").disabled = state.page <= 1;
     document.getElementById("page-next").disabled = state.page >= totalPages;
+    animateTableRows();
 }
 
 function changePage(delta) {
-    if (!state.result) return;
+    if (!state.result) {
+        return;
+    }
     state.page += delta;
     renderTablePage();
 }
@@ -334,6 +351,7 @@ function renderGeneView() {
     } else {
         emptyState.classList.add("hidden");
     }
+
     updateGeneFilterSummary();
     updateGeneImages();
 }
@@ -358,7 +376,9 @@ function syncSidebarSnapshot() {
 function renderSelect(elementId, values, selectedValue, includeAny, fallbackValue) {
     const select = document.getElementById(elementId);
     const options = [];
-    if (includeAny) options.push('<option value="">Any</option>');
+    if (includeAny) {
+        options.push('<option value="">Any</option>');
+    }
     for (const value of values) {
         const selected = value === selectedValue ? "selected" : "";
         options.push(`<option value="${escapeHtml(value)}" ${selected}>${escapeHtml(value)}</option>`);
@@ -391,7 +411,32 @@ function updateGeneImages() {
 }
 
 function setImageLink(imageId, src) {
-    document.getElementById(imageId).src = src;
+    const image = document.getElementById(imageId);
+    const frame = image.closest("[data-media-frame]");
+    if (frame) {
+        frame.classList.remove("is-loaded");
+        frame.classList.add("is-loading");
+    }
+
+    image.onload = () => {
+        if (frame) {
+            frame.classList.add("is-loaded");
+            frame.classList.remove("is-loading");
+            animateImageFrame(frame);
+        }
+    };
+
+    image.onerror = () => {
+        if (frame) {
+            frame.classList.remove("is-loading");
+        }
+    };
+
+    image.src = src;
+
+    if (image.complete && image.naturalWidth > 0) {
+        image.onload();
+    }
 }
 
 function setDownloadLink(linkId, href, filename) {
@@ -408,6 +453,10 @@ function setQueryBusy(busy) {
     button.textContent = busy ? "Running..." : "Run MR Query";
     badge.textContent = busy ? "Running" : buildIdleBadgeText();
     badge.classList.toggle("busy", busy);
+
+    if (busy && hasGsap) {
+        window.gsap.fromTo(button, {scale: 1}, {scale: 0.985, yoyo: true, repeat: 1, duration: 0.16});
+    }
 }
 
 function updateGeneFilterSummary() {
@@ -419,7 +468,9 @@ function updateGeneFilterSummary() {
 }
 
 function updateQueryStateBadge() {
-    if (state.loadingQuery) return;
+    if (state.loadingQuery) {
+        return;
+    }
     document.getElementById("query-state-badge").textContent = buildIdleBadgeText();
 }
 
@@ -430,15 +481,23 @@ function buildIdleBadgeText() {
 }
 
 function formatThresholdLabel() {
-    if (!state.query || state.query.significance_mode === "none") return "none";
+    if (!state.query || state.query.significance_mode === "none") {
+        return "none";
+    }
     return `${state.query.significance_mode} < ${state.query.significance_threshold}`;
 }
 
 function formatNumber(value) {
-    if (value === null || value === undefined || value === "") return "-";
+    if (value === null || value === undefined || value === "") {
+        return "-";
+    }
     const numeric = Number(value);
-    if (Number.isNaN(numeric)) return safe(value);
-    if (Math.abs(numeric) >= 1) return numeric.toFixed(3);
+    if (Number.isNaN(numeric)) {
+        return safe(value);
+    }
+    if (Math.abs(numeric) >= 1) {
+        return numeric.toFixed(3);
+    }
     return numeric.toPrecision(3);
 }
 
@@ -470,6 +529,92 @@ function bindAmbientPointer() {
         document.documentElement.style.setProperty("--pointer-x", x);
         document.documentElement.style.setProperty("--pointer-y", y);
     });
+}
+
+function finishStartup() {
+    if (state.startupHidden) {
+        return;
+    }
+    state.startupHidden = true;
+    document.body.classList.add("is-ready");
+    const curtain = document.getElementById("startup-curtain");
+
+    if (hasGsap) {
+        const timeline = window.gsap.timeline();
+        timeline
+            .fromTo(".brand-block, .query-panel, .compact-panel, .note-panel", {y: 28, opacity: 0}, {y: 0, opacity: 1, stagger: 0.08, duration: 0.6, ease: "power3.out"})
+            .fromTo("#landing-view .workspace-hero, #landing-view .landing-layout", {y: 36, opacity: 0}, {y: 0, opacity: 1, stagger: 0.1, duration: 0.72, ease: "power3.out"}, "-=0.42")
+            .to(curtain, {autoAlpha: 0, duration: 0.55, ease: "power2.out"}, "-=0.4");
+    } else {
+        curtain.classList.add("is-hidden");
+    }
+
+    window.setTimeout(() => {
+        curtain.classList.add("is-hidden");
+    }, 900);
+}
+
+function animateView(viewName) {
+    if (!hasGsap) {
+        return;
+    }
+    const panel = document.getElementById(`${viewName}-view`);
+    if (!panel || panel.classList.contains("hidden")) {
+        return;
+    }
+    const nodes = panel.querySelectorAll(".workspace-hero, .summary-ribbon, .results-layout, .gene-top-grid, .canvas-grid, .landing-layout, .section-card, .hero-board, .ribbon-card");
+    window.gsap.killTweensOf(nodes);
+    window.gsap.fromTo(nodes, {opacity: 0, y: 20}, {opacity: 1, y: 0, duration: 0.55, stagger: 0.035, ease: "power2.out"});
+}
+
+function animateDatasetCards() {
+    if (!hasGsap) {
+        return;
+    }
+    const cards = document.querySelectorAll(".dataset-card");
+    window.gsap.set(cards, {opacity: 0, y: 18});
+    window.gsap.to(cards, {opacity: 1, y: 0, duration: 0.45, stagger: 0.04, ease: "power2.out"});
+}
+
+function animateTableRows() {
+    if (!hasGsap) {
+        return;
+    }
+    const rows = document.querySelectorAll("#results-table-body tr");
+    window.gsap.set(rows, {opacity: 0, y: 10});
+    window.gsap.to(rows, {opacity: 1, y: 0, duration: 0.28, stagger: 0.03, ease: "power2.out"});
+}
+
+function animateImageFrame(frame) {
+    if (!hasGsap) {
+        return;
+    }
+    window.gsap.fromTo(frame, {opacity: 0.6, y: 8}, {opacity: 1, y: 0, duration: 0.4, ease: "power2.out"});
+}
+
+function bindSurfaceTilt(scope) {
+    const surfaces = scope.querySelectorAll ? scope.querySelectorAll(".dataset-card, .section-card, .hero-board, .ribbon-card") : [];
+    surfaces.forEach((surface) => {
+        if (surface.dataset.tiltBound === "true") {
+            return;
+        }
+        surface.dataset.tiltBound = "true";
+        surface.addEventListener("pointermove", (event) => onSurfaceMove(event, surface));
+        surface.addEventListener("pointerleave", () => resetSurface(surface));
+    });
+}
+
+function onSurfaceMove(event, surface) {
+    const rect = surface.getBoundingClientRect();
+    const px = (event.clientX - rect.left) / rect.width;
+    const py = (event.clientY - rect.top) / rect.height;
+    const rx = (py - 0.5) * -3;
+    const ry = (px - 0.5) * 4;
+    surface.style.transform = `perspective(1200px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-2px)`;
+}
+
+function resetSurface(surface) {
+    surface.style.transform = "";
 }
 
 document.addEventListener("DOMContentLoaded", init);

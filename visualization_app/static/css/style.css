@@ -55,6 +55,10 @@ body {
     overflow-x: hidden;
 }
 
+body:not(.is-ready) .app-shell {
+    opacity: 0.01;
+}
+
 body::before {
     content: "";
     position: fixed;
@@ -113,6 +117,67 @@ img {
         linear-gradient(145deg, rgba(255, 255, 255, 0.1), transparent),
         linear-gradient(180deg, rgba(125, 193, 200, 0.08), rgba(226, 125, 71, 0.04));
     border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.startup-curtain {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background:
+        radial-gradient(circle at 22% 18%, rgba(226, 125, 71, 0.18), transparent 26%),
+        radial-gradient(circle at 80% 18%, rgba(125, 193, 200, 0.14), transparent 28%),
+        linear-gradient(135deg, rgba(10, 12, 14, 0.98), rgba(16, 20, 23, 0.98));
+    transition: opacity 520ms ease, visibility 520ms ease;
+}
+
+.startup-curtain.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+}
+
+.startup-panel {
+    width: min(100%, 560px);
+    padding: 30px;
+    border-radius: 34px;
+    border: 1px solid var(--line);
+    background:
+        linear-gradient(180deg, rgba(20, 25, 29, 0.92), rgba(13, 16, 19, 0.96)),
+        linear-gradient(135deg, rgba(255, 255, 255, 0.05), transparent);
+    box-shadow: var(--shadow-strong);
+}
+
+.startup-panel h1 {
+    margin: 8px 0 12px;
+    font-family: "Bodoni Moda", serif;
+    font-size: clamp(2rem, 6vw, 3.3rem);
+    line-height: 0.96;
+    letter-spacing: -0.04em;
+}
+
+.startup-panel p {
+    margin: 0;
+    color: var(--text-muted);
+    line-height: 1.7;
+}
+
+.startup-meter {
+    margin-top: 22px;
+    height: 8px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.startup-meter-bar {
+    display: block;
+    width: 40%;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--paper-strong), var(--accent-strong));
+    animation: loading-sweep 1.3s ease-in-out infinite;
 }
 
 .ambient-shell {
@@ -221,6 +286,14 @@ img {
     background:
         linear-gradient(180deg, rgba(20, 25, 28, 0.9), rgba(18, 22, 26, 0.88)),
         linear-gradient(135deg, rgba(255, 255, 255, 0.04), transparent);
+}
+
+.section-card,
+.hero-board,
+.ribbon-card,
+.brand-block,
+.sidebar-panel {
+    transform-origin: center top;
 }
 
 .brand-block::after,
@@ -706,7 +779,6 @@ input:disabled {
 
 .evidence-card img,
 .canvas-card img {
-    margin-top: 18px;
     min-height: 260px;
     object-fit: cover;
 }
@@ -802,6 +874,55 @@ tbody tr:hover {
     background: rgba(255, 255, 255, 0.025);
 }
 
+.media-frame {
+    position: relative;
+    margin-top: 18px;
+    overflow: hidden;
+    border-radius: 24px;
+    background:
+        linear-gradient(135deg, rgba(255, 255, 255, 0.06), transparent),
+        rgba(7, 10, 12, 0.46);
+}
+
+.media-frame img {
+    position: relative;
+    z-index: 1;
+    opacity: 0;
+    transition: opacity 300ms ease, transform 600ms ease;
+    transform: scale(1.02);
+}
+
+.media-frame.is-loaded img {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.media-loader {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    background:
+        linear-gradient(90deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+}
+
+.media-loader span {
+    width: 68px;
+    height: 68px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-top-color: rgba(255, 255, 255, 0.54);
+    animation: spin 1s linear infinite;
+}
+
+.media-frame.is-loaded .media-loader {
+    opacity: 0;
+    visibility: hidden;
+}
+
 .hidden {
     display: none;
 }
@@ -845,6 +966,33 @@ tbody tr:hover {
     }
     to {
         transform: translate3d(18px, -24px, 0) scale(1.08);
+    }
+}
+
+@keyframes loading-sweep {
+    0% {
+        transform: translateX(-110%);
+    }
+    100% {
+        transform: translateX(280%);
+    }
+}
+
+@keyframes shimmer {
+    from {
+        background-position: 200% 0;
+    }
+    to {
+        background-position: -200% 0;
+    }
+}
+
+@keyframes spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
     }
 }
 

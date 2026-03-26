@@ -10,6 +10,17 @@
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body data-view="landing">
+    <div id="startup-curtain" class="startup-curtain">
+        <div class="startup-panel">
+            <p class="eyebrow">scMR Signal Atlas</p>
+            <h1>Preparing the evidence workspace.</h1>
+            <p>Loading dataset routes, query controls, and the atlas-linked review surface.</p>
+            <div class="startup-meter">
+                <span class="startup-meter-bar"></span>
+            </div>
+        </div>
+    </div>
+
     <div class="ambient-shell" aria-hidden="true">
         <div class="ambient ambient-a"></div>
         <div class="ambient ambient-b"></div>
@@ -260,7 +271,10 @@
                                 </div>
                                 <a id="forest-download" class="inline-link" href="#" download>Download</a>
                             </div>
-                            <img id="mr-forest-image" alt="Current filtered gene forest overview">
+                            <div class="media-frame is-loading" data-media-frame>
+                                <div class="media-loader"><span></span></div>
+                                <img id="mr-forest-image" alt="Current filtered gene forest overview">
+                            </div>
                         </article>
 
                         <article class="section-card evidence-card">
@@ -271,7 +285,10 @@
                                 </div>
                                 <a id="robustness-download" class="inline-link" href="#" download>Download</a>
                             </div>
-                            <img id="mr-robustness-image" alt="Current filtered gene robustness summary">
+                            <div class="media-frame is-loading" data-media-frame>
+                                <div class="media-loader"><span></span></div>
+                                <img id="mr-robustness-image" alt="Current filtered gene robustness summary">
+                            </div>
                         </article>
                     </aside>
                 </div>
@@ -344,7 +361,10 @@
                                 <h3>Feature Plot</h3>
                             </div>
                         </div>
-                        <img id="gene-feature-image" alt="Feature plot">
+                        <div class="media-frame is-loading" data-media-frame>
+                            <div class="media-loader"><span></span></div>
+                            <img id="gene-feature-image" alt="Feature plot">
+                        </div>
                     </article>
 
                     <article class="section-card canvas-card">
@@ -354,7 +374,10 @@
                                 <h3>Expression Density</h3>
                             </div>
                         </div>
-                        <img id="gene-density-image" alt="Density plot">
+                        <div class="media-frame is-loading" data-media-frame>
+                            <div class="media-loader"><span></span></div>
+                            <img id="gene-density-image" alt="Density plot">
+                        </div>
                     </article>
 
                     <article class="section-card canvas-card">
@@ -364,7 +387,10 @@
                                 <h3>Organ View</h3>
                             </div>
                         </div>
-                        <img id="gene-organ-image" alt="Organ view">
+                        <div class="media-frame is-loading" data-media-frame>
+                            <div class="media-loader"><span></span></div>
+                            <img id="gene-organ-image" alt="Organ view">
+                        </div>
                     </article>
 
                     <article class="section-card canvas-card">
@@ -374,7 +400,10 @@
                                 <h3>Celltype View</h3>
                             </div>
                         </div>
-                        <img id="gene-celltype-image" alt="Celltype view">
+                        <div class="media-frame is-loading" data-media-frame>
+                            <div class="media-loader"><span></span></div>
+                            <img id="gene-celltype-image" alt="Celltype view">
+                        </div>
                     </article>
                 </section>
             </section>
@@ -382,6 +411,7 @@
     </div>
 
     <div id="toast" class="toast"></div>
+    <script src="/static/vendor/gsap.min.js"></script>
     <script src="/static/js/app.js"></script>
 </body>
 </html>

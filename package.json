@@ -1,0 +1,16 @@
+{
+  "name": "visualization",
+  "version": "1.0.0",
+  "description": "MR-guided single-cell evidence viewer for the four-organ atlas. The current implementation is a runnable MVP for filtering MR result tables, generating current-filter forest/robustness figures, and opening a gene-centered single-cell evidence canvas.",
+  "main": "index.js",
+  "scripts": {
+    "check:frontend": "node --check visualization_app/static/js/app.js",
+    "sync:vendor": "cp node_modules/gsap/dist/gsap.min.js visualization_app/static/vendor/gsap.min.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "gsap": "^3.14.2"
+  }
+}
