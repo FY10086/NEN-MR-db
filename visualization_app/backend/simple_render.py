@@ -29,14 +29,22 @@ PALETTE = [
 
 logger = logging.getLogger(__name__)
 
-PIL_TIMES_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusRoman-Regular.otf"
-PIL_TIMES_BOLD_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusRoman-Bold.otf"
-R_TIMES_FAMILY = "Nimbus Roman"
+FONT_THEME = os.environ.get("SCMR_FONT_THEME", "sans").strip().lower()
+if FONT_THEME == "times":
+    PIL_UI_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusRoman-Regular.otf"
+    PIL_UI_BOLD_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusRoman-Bold.otf"
+    R_UI_FAMILY = "Nimbus Roman"
+else:
+    PIL_UI_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusSans-Regular.otf"
+    PIL_UI_BOLD_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusSans-Bold.otf"
+    R_UI_FAMILY = "Nimbus Sans"
 FOREST_POINT_SIG_COLOR = "#c23b3b"
 FOREST_POINT_NONSIG_COLOR = "#9aa0a6"
 FOREST_ROW_LOWER_FILL = "#dbe9e1"
 FOREST_ROW_HIGHER_FILL = "#efe2cf"
-HEATMAP_NEUTRAL_FILL = "#d6d8da"
+HEATMAP_NEUTRAL_FILL = "#a8adb3"
+HEATMAP_NOTE_TITLE = "Interpretive Caution"
+HEATMAP_NOTE_TEXT = "Gray tiles warrant cautious interpretation."
 
 
 def select_forest_rows(
@@ -353,8 +361,8 @@ def _render_mr_forest_with_r(
 
         if (nrow(forest_data) == 0) {
           p_empty <- ggplot() +
-            annotate("text", x = 0, y = 0.1, label = plot_title, size = 8, family = "Nimbus Roman", fontface = "bold", colour = "#102033") +
-            annotate("text", x = 0, y = -0.28, label = "No eligible OR records are available for the current forest view.", size = 5.2, family = "Nimbus Roman", colour = "#64748b") +
+            annotate("text", x = 0, y = 0.1, label = plot_title, size = 8, family = "__R_UI_FAMILY__", fontface = "bold", colour = "#102033") +
+            annotate("text", x = 0, y = -0.28, label = "No eligible OR records are available for the current forest view.", size = 5.2, family = "__R_UI_FAMILY__", colour = "#64748b") +
             xlim(-1, 1) + ylim(-1, 1) +
             theme_void()
           save_plot(p_empty)
@@ -406,9 +414,9 @@ def _render_mr_forest_with_r(
             colour = guide_legend(order = 1, override.aes = list(size = 5)),
             fill = guide_legend(order = 2)
           ) +
-          theme_minimal(base_size = 18, base_family = "Nimbus Roman") +
+          theme_minimal(base_size = 18, base_family = "__R_UI_FAMILY__") +
           theme(
-            text = element_text(family = "Nimbus Roman"),
+            text = element_text(family = "__R_UI_FAMILY__"),
             plot.title = element_text(size = 28, face = "bold", hjust = 0.5, colour = "#102033"),
             panel.grid.major.y = element_blank(),
             panel.grid.minor = element_blank(),
@@ -425,7 +433,7 @@ def _render_mr_forest_with_r(
 
         save_plot(p_forest)
         """
-    )
+    ).replace("__R_UI_FAMILY__", R_UI_FAMILY)
     return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title=title, subtitle=subtitle, prefix="scmr_forest_")
 
 
@@ -463,8 +471,8 @@ def _render_mr_volcano_with_r(
 
         if (nrow(volcano_data) == 0) {
           p_empty <- ggplot() +
-            annotate("text", x = 0, y = 0.1, label = plot_title, size = 10, fontface = "bold", colour = "#102033") +
-            annotate("text", x = 0, y = -0.28, label = "No eligible beta and p-value pairs are available for the current volcano view.", size = 6.2, colour = "#64748b") +
+            annotate("text", x = 0, y = 0.1, label = plot_title, size = 10, family = "__R_UI_FAMILY__", fontface = "bold", colour = "#102033") +
+            annotate("text", x = 0, y = -0.28, label = "No eligible beta and p-value pairs are available for the current volcano view.", size = 6.2, family = "__R_UI_FAMILY__", colour = "#64748b") +
             xlim(-1, 1) + ylim(-1, 1) +
             theme_void()
           save_plot(p_empty)
@@ -501,7 +509,7 @@ def _render_mr_volcano_with_r(
               aes(x = beta, y = neg_log10_p, label = label),
               inherit.aes = FALSE,
               size = label_size,
-              family = "Nimbus Roman",
+              family = "__R_UI_FAMILY__",
               fontface = "bold",
               colour = label_colour,
               direction = "y",
@@ -565,9 +573,9 @@ def _render_mr_volcano_with_r(
             colour = NULL
           ) +
           coord_cartesian(clip = "off") +
-          theme_minimal(base_size = 22) +
+          theme_minimal(base_size = 22, base_family = "__R_UI_FAMILY__") +
           theme(
-            text = element_text(family = "Nimbus Roman"),
+            text = element_text(family = "__R_UI_FAMILY__"),
             plot.title = element_text(size = 32, face = "bold", hjust = 0.5, colour = "#102033"),
             panel.grid.minor = element_blank(),
             panel.grid.major = element_line(colour = "#e1e4e7", linewidth = 0.45),
@@ -585,7 +593,7 @@ def _render_mr_volcano_with_r(
 
         save_plot(p_volcano)
         """
-    )
+    ).replace("__R_UI_FAMILY__", R_UI_FAMILY)
     return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title=title, subtitle=subtitle, prefix="scmr_volcano_")
 
 
@@ -622,8 +630,8 @@ def _render_mr_heatmap_with_r(
 
         if (nrow(heatmap_data) == 0) {
           p_empty <- ggplot() +
-            annotate("text", x = 0, y = 0.1, label = plot_title, size = 8, fontface = "bold", colour = "#102033") +
-            annotate("text", x = 0, y = -0.28, label = "No ranked genes are available for the current heatmap view.", size = 5.2, colour = "#64748b") +
+            annotate("text", x = 0, y = 0.1, label = plot_title, size = 8, family = "__R_UI_FAMILY__", fontface = "bold", colour = "#102033") +
+            annotate("text", x = 0, y = -0.28, label = "No ranked genes are available for the current heatmap view.", size = 5.2, family = "__R_UI_FAMILY__", colour = "#64748b") +
             xlim(-1, 1) + ylim(-1, 1) +
             theme_void()
           save_plot(p_empty)
@@ -634,10 +642,13 @@ def _render_mr_heatmap_with_r(
         gene_levels <- unique(heatmap_data$gene_label)
         heatmap_data$metric <- factor(heatmap_data$metric, levels = metric_levels)
         heatmap_data$gene_label <- factor(heatmap_data$gene_label, levels = rev(gene_levels))
+        note_fill <- "#a8adb3"
+        note_title <- "Interpretive Caution"
+        note_text <- "Gray tiles warrant cautious interpretation."
 
         p_heatmap <- ggplot(heatmap_data, aes(x = metric, y = gene_label)) +
           geom_tile(aes(fill = fill_color), colour = "#f3f1eb", linewidth = 0.75, width = 0.94, height = 0.92) +
-          geom_text(aes(label = display_label, colour = text_color), size = 5.3, family = "Nimbus Roman") +
+          geom_text(aes(label = display_label, colour = text_color), size = 5.3, family = "__R_UI_FAMILY__") +
           scale_fill_identity() +
           scale_color_identity() +
           labs(
@@ -645,19 +656,24 @@ def _render_mr_heatmap_with_r(
             x = NULL,
             y = NULL
           ) +
-          theme_minimal(base_size = 22, base_family = "Nimbus Roman") +
+          scale_y_discrete(expand = expansion(mult = c(0.04, 0.22))) +
+          theme_minimal(base_size = 22, base_family = "__R_UI_FAMILY__") +
+          coord_cartesian(clip = "off") +
           theme(
-            text = element_text(family = "Nimbus Roman"),
+            text = element_text(family = "__R_UI_FAMILY__"),
             plot.title = element_text(size = 32, face = "bold", hjust = 0.5, colour = "#102033"),
             panel.grid = element_blank(),
             axis.text.x = element_text(size = 20, angle = 0, hjust = 0.5, colour = "#22303c", face = "plain"),
             axis.text.y = element_text(size = 20, colour = "#22303c", face = "plain"),
-            plot.margin = margin(18, 24, 20, 18)
-          )
+            plot.margin = margin(18, 36, 26, 18)
+          ) +
+          annotate("rect", xmin = length(metric_levels) - 0.85, xmax = length(metric_levels) - 0.55, ymin = length(gene_levels) + 0.56, ymax = length(gene_levels) + 0.86, fill = note_fill, colour = "#737980", linewidth = 0.55) +
+          annotate("text", x = length(metric_levels) - 0.45, y = length(gene_levels) + 0.78, label = note_title, hjust = 0, vjust = 0.5, size = 4.8, family = "__R_UI_FAMILY__", fontface = "bold", colour = "#364152") +
+          annotate("text", x = length(metric_levels) - 0.45, y = length(gene_levels) + 0.56, label = note_text, hjust = 0, vjust = 0.5, size = 4.05, family = "__R_UI_FAMILY__", colour = "#4a5561")
 
         save_plot(p_heatmap)
         """
-    )
+    ).replace("__R_UI_FAMILY__", R_UI_FAMILY)
     return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title=title, subtitle=subtitle, prefix="scmr_heatmap_")
 
 
@@ -778,13 +794,16 @@ def _render_mr_heatmap_png_with_pil(
 
     genes = export["gene_label"].drop_duplicates().tolist()
     metrics = export["metric"].drop_duplicates().tolist()
+    note_height = 18 if height >= 520 else 12
+    compact_note = height < 520
     left = 210
-    top = 128
+    top = 156 if height >= 520 else 144
     cell_w = max(150, (width - left - 40) // max(len(metrics), 1))
-    cell_h = max(48, min(82, (height - top - 48) // max(len(genes), 1)))
+    cell_h = max(28, min(82, (height - top - note_height - 18) // max(len(genes), 1)))
 
     for col_idx, metric in enumerate(metrics):
-        _draw_centered_text(draw, left + col_idx * cell_w + cell_w // 2, top - 44, metric, fill="#364152", size=28, bold=True)
+        metric_size = 22 if compact_note else 28
+        _draw_centered_text(draw, left + col_idx * cell_w + cell_w // 2, top - 44, metric, fill="#364152", size=metric_size, bold=True)
 
     lookup = {
         (str(row["gene_label"]), str(row["metric"])): row
@@ -792,13 +811,35 @@ def _render_mr_heatmap_png_with_pil(
     }
     for row_idx, gene in enumerate(genes):
         y0 = top + row_idx * cell_h
-        _draw_text(draw, (28, y0 + cell_h // 3), gene, fill="#22303c", size=28, bold=True)
+        gene_size = 20 if compact_note else 28
+        value_size = 18 if compact_note else 26
+        _draw_text(draw, (28, y0 + cell_h // 3), gene, fill="#22303c", size=gene_size, bold=True)
         for col_idx, metric in enumerate(metrics):
             row = lookup[(gene, metric)]
             x0 = left + col_idx * cell_w
             draw.rounded_rectangle((x0, y0, x0 + cell_w - 10, y0 + cell_h - 10), radius=14, fill=row["fill_color"])
-            _draw_text(draw, (x0 + 16, y0 + cell_h // 3), str(row["display_label"]), fill=row["text_color"], size=26, bold=True)
+            _draw_text(draw, (x0 + 16, y0 + cell_h // 3), str(row["display_label"]), fill=row["text_color"], size=value_size, bold=True)
+    _draw_heatmap_note(draw, left=width - (250 if compact_note else 360), top=76 if compact_note else 82, width=220 if compact_note else 320, compact=compact_note)
     return _save_png(image)
+
+
+def _draw_heatmap_note(draw: ImageDraw.ImageDraw, left: int, top: int, width: int, compact: bool = False) -> None:
+    box_height = 52 if compact else 68
+    box_right = left + width
+    draw.rounded_rectangle((left, top, box_right, top + box_height), radius=16, fill="#efede6", outline="#d6d0c4", width=2)
+    swatch_size = 20 if compact else 24
+    swatch_y = top + 15 if compact else top + 16
+    draw.rounded_rectangle(
+        (left + 18, swatch_y, left + 18 + swatch_size, swatch_y + swatch_size),
+        radius=6,
+        fill=HEATMAP_NEUTRAL_FILL,
+        outline="#737980",
+        width=1,
+    )
+    title_size = 16 if compact else 19
+    body_size = 12 if compact else 15
+    _draw_text(draw, (left + 52, top + 8), HEATMAP_NOTE_TITLE, fill="#364152", size=title_size, bold=True)
+    _draw_text(draw, (left + 52, top + 28), HEATMAP_NOTE_TEXT, fill="#4a5561", size=body_size)
 
 
 def _prepare_ranked_gene_frame(frame: pd.DataFrame) -> pd.DataFrame:
@@ -1233,7 +1274,7 @@ def _map_signed(value: float, width: int) -> int:
 
 
 def _font(size: int = 24, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    path = PIL_TIMES_BOLD_FONT if bold else PIL_TIMES_FONT
+    path = PIL_UI_BOLD_FONT if bold else PIL_UI_FONT
     try:
         return ImageFont.truetype(path, size=size)
     except OSError:

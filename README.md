@@ -16,7 +16,7 @@ MR-guided single-cell evidence viewer for the four-organ atlas. The current impl
 - About page milestone: project-information page aligned with the current portal UI
 - Portal header milestone: full-width top navigation bar with left/right alignment and a bottom divider line
 - Frontend animation layer: local `GSAP` vendor asset served from `visualization_app/static/vendor/*`
-- Current figure iteration: `eQTL & SC` result cards now keep volcano/forest/heatmap at the same on-page card scale, the forest plot uses red/gray `FDR` points with separate `OR` row tints, and the heatmap has been restyled as `MR Sensitivity Analysis`
+- Current figure iteration: `eQTL & SC` result cards now keep volcano/forest/heatmap at the same on-page card scale, the forest plot uses red/gray `FDR` points with separate `OR` row tints, and the heatmap has been restyled as `MR Sensitivity Analysis` with a darker gray caution legend
 
 ## MVP Scope
 
@@ -95,13 +95,15 @@ python3 visualization_app/run.py --host 127.0.0.1 --port 18080
 - the active UI now uses a dynamic editorial/analysis-desk layout instead of a plain dashboard
 - mouse-responsive background motion and live query/gene summaries are part of the current frontend layer
 - startup curtain, image skeleton loaders, and GSAP-powered view transitions are part of the current UX
+- the portal pages and exported MR plots now share one sans-serif font theme for a more consistent English database presentation without changing font sizes
 - the About page uses the shared editorial card system so it stays visually consistent with the existing homepage
 - the portal module-card hover state now preserves readable text contrast for the `eQTL-MR` and `Bidirectional MR` entries
 - the eQTL dataset catalog now keeps the active MR dataset card visibly highlighted with a dataset-tinted selected state synchronized to the left-side query control
 - the result figure row now keeps the forest and heatmap cards visually aligned with the volcano card instead of rendering them at a smaller card height
 - the forest plot now uses a red/gray point legend for `FDR < 0.05` vs `FDR >= 0.05` and a separate non-red row tint for `OR <= 1` vs `OR > 1`
-- the forest plot title is now `MR Forest Plot` with larger Times typography and no subtitle line
-- the heatmap figure is now titled `MR Sensitivity Analysis`, removes the subtitle line, uses larger Times labels, and applies a gray-threshold plus five-metric color scheme
+- the forest plot title is now `MR Forest Plot` with larger, unified UI typography and no subtitle line
+- the heatmap figure is now titled `MR Sensitivity Analysis`, removes the subtitle line, uses larger unified UI labels, applies a darker gray-threshold plus five-metric color scheme, and includes a compact upper-right `Interpretive Caution` legend for the gray tiles
+- the active font theme is centralized so the frontend and exported plots can be switched back to Times-style typography from one configuration point per layer if needed
 
 
 #how to start

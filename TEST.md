@@ -165,9 +165,17 @@ After running `Run MR Query` on `/eqtl`:
 - confirm the forest row backgrounds use only two non-red/non-gray colors for `OR > 1` vs `OR <= 1`
 - confirm the heatmap card heading reads `MR Sensitivity Analysis`
 - confirm the generated heatmap itself does not show a subtitle line under the title
+- confirm the heatmap includes an upper-right `Interpretive Caution` legend with a darker gray swatch and a short cautionary note
 - confirm `P` and `FDR` cells turn gray when the value is greater than `0.05`
 - confirm `Heterogeneity`, `MR Egger`, and `MR-PRESSO` cells turn gray when the value is less than `0.05`
 - confirm the five metrics otherwise use five distinct non-gray colors with larger text similar to the volcano plot
+
+## 8.7 Font Consistency Smoke
+
+After opening `/`, `/eqtl`, `/about`, and `/trait-mr` in the browser:
+- confirm navigation, headings, body copy, buttons, labels, and cards all use one consistent sans-serif font family
+- confirm the page no longer mixes Times-style serif text with other UI fonts
+- after generating forest, volcano, and heatmap figures on `/eqtl`, confirm the plot text matches the same sans-serif visual direction as the surrounding page
 
 ## 9. Portal Route Smoke
 

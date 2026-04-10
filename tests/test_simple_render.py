@@ -89,13 +89,13 @@ class SimpleRenderTests(unittest.TestCase):
         self.assertNotEqual(_forest_point_color(rows["SIGLOW"]), _forest_point_color(rows["NSLOW"]))
 
     def test_heatmap_cell_style_uses_grey_threshold_rules(self):
-        self.assertEqual(_heatmap_cell_style("pval", 0.20)[0], "#d6d8da")
-        self.assertEqual(_heatmap_cell_style("fdr", 0.30)[0], "#d6d8da")
-        self.assertEqual(_heatmap_cell_style("heterogeneity_pval", 0.01)[0], "#d6d8da")
-        self.assertEqual(_heatmap_cell_style("pleiotropy_pval", 0.02)[0], "#d6d8da")
-        self.assertEqual(_heatmap_cell_style("mrpresso_pval", 0.03)[0], "#d6d8da")
-        self.assertNotEqual(_heatmap_cell_style("pval", 0.01)[0], "#d6d8da")
-        self.assertNotEqual(_heatmap_cell_style("heterogeneity_pval", 0.40)[0], "#d6d8da")
+        self.assertEqual(_heatmap_cell_style("pval", 0.20)[0], "#a8adb3")
+        self.assertEqual(_heatmap_cell_style("fdr", 0.30)[0], "#a8adb3")
+        self.assertEqual(_heatmap_cell_style("heterogeneity_pval", 0.01)[0], "#a8adb3")
+        self.assertEqual(_heatmap_cell_style("pleiotropy_pval", 0.02)[0], "#a8adb3")
+        self.assertEqual(_heatmap_cell_style("mrpresso_pval", 0.03)[0], "#a8adb3")
+        self.assertNotEqual(_heatmap_cell_style("pval", 0.01)[0], "#a8adb3")
+        self.assertNotEqual(_heatmap_cell_style("heterogeneity_pval", 0.40)[0], "#a8adb3")
 
     def test_mr_robustness_png_is_valid(self):
         payload = render_mr_robustness_png(self.mr_frame, width=800, height=360)

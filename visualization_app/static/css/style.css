@@ -1,6 +1,8 @@
 :root {
-    --font-ui: "Times New Roman", "Times", serif;
-    --font-mono: "IBM Plex Mono", monospace;
+    --font-ui-sans: Arial, "Helvetica Neue", Helvetica, "Nimbus Sans", sans-serif;
+    --font-ui-serif: "Times New Roman", Times, serif;
+    --font-ui: var(--font-ui-sans);
+    --font-mono: var(--font-ui-sans);
     --paper: #d9ebe4;
     --paper-strong: #eef7f3;
     --ink: #0f1418;
@@ -36,6 +38,11 @@
     --workspace-max: 1540px;
     --pointer-x: 50%;
     --pointer-y: 30%;
+}
+
+:root[data-font-theme="times"] {
+    --font-ui: var(--font-ui-serif);
+    --font-mono: var(--font-ui-serif);
 }
 
 * {
