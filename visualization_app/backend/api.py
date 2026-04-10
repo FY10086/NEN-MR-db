@@ -9,6 +9,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List, Optional
+from urllib.parse import urlencode
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
@@ -25,8 +26,13 @@ from .simple_render import (
     render_categorical_plot_png,
     render_expression_density_png,
     render_feature_plot_png,
+    render_mr_heatmap_pdf,
+    render_mr_heatmap_png,
     render_mr_forest_png,
+    render_mr_forest_pdf,
     render_mr_robustness_png,
+    render_mr_volcano_pdf,
+    render_mr_volcano_png,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -64,6 +70,22 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+@app.middleware("http")
+async def disable_client_cache(request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if (
+        path in {"/", "/eqtl", "/eqtl/", "/about", "/about/", "/trait-mr", "/trait-mr/"}
+        or path.startswith("/static/")
+        or path.startswith("/api/mr/")
+        or path.startswith("/api/gene/")
+    ):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
 APP_ROOT = Path(__file__).resolve().parent.parent
 static_path = APP_ROOT / "static"
 if static_path.exists():
@@ -82,12 +104,34 @@ def _atlas() -> AtlasStore:
     return app.state.atlas
 
 
+def _serve_static_page(filename: str):
+    page_path = static_path / filename
+    if page_path.exists():
+        return FileResponse(page_path)
+    raise HTTPException(status_code=404, detail=f"Frontend page not found: {filename}")
+
+
 @app.get("/")
 async def serve_frontend():
-    index_path = static_path / "index.html"
-    if index_path.exists():
-        return FileResponse(index_path)
-    raise HTTPException(status_code=404, detail="Frontend not found")
+    return _serve_static_page("index.html")
+
+
+@app.get("/eqtl")
+@app.get("/eqtl/")
+async def serve_eqtl_workspace():
+    return _serve_static_page("eqtl.html")
+
+
+@app.get("/about")
+@app.get("/about/")
+async def serve_about_page():
+    return _serve_static_page("about.html")
+
+
+@app.get("/trait-mr")
+@app.get("/trait-mr/")
+async def serve_trait_mr_page():
+    return _serve_static_page("trait-mr.html")
 
 
 @app.get("/health")
@@ -122,40 +166,72 @@ async def query_mr_table(request: MRQueryRequest):
             request.methods,
         )
         payload["forest_plot_href"] = _mr_plot_href("forest", request)
-        payload["robustness_plot_href"] = _mr_plot_href("robustness", request)
-        payload["excel_href"] = (
-            f"/api/mr/export.xlsx?dataset_id={request.dataset_id}"
-            f"&significance_mode={request.significance_mode}"
-            f"&significance_threshold={request.significance_threshold if request.significance_threshold is not None else ''}"
-            f"&methods={','.join(request.methods)}"
-        )
+        payload["volcano_plot_href"] = _mr_plot_href("volcano", request)
+        payload["heatmap_plot_href"] = _mr_plot_href("heatmap", request)
+        payload["robustness_plot_href"] = payload["heatmap_plot_href"]
+        payload["excel_href"] = f"/api/mr/export.xlsx?{_mr_query_string(request)}"
+        payload["csv_href"] = f"/api/mr/export.csv?{_mr_query_string(request)}"
         return payload
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@app.get("/api/mr/plots/{plot_type}.png")
+@app.get("/api/mr/plots/{plot_type}.{fmt}")
 async def mr_plot(
     plot_type: str,
+    fmt: str,
     dataset_id: str = Query(...),
     significance_mode: str = Query("none"),
     significance_threshold: Optional[float] = Query(None),
     methods: str = Query("ALL"),
+    genes: Optional[str] = Query(None),
+    highlight_genes: Optional[str] = Query(None),
+    width: Optional[int] = Query(None),
+    height: Optional[int] = Query(None),
 ):
-    query = _catalog().query_dataset(
-        dataset_id,
-        significance_mode,
-        significance_threshold,
-        methods.split(","),
-    )
-    frame = pd.DataFrame(query["rows"])
+    if fmt not in {"png", "pdf"}:
+        raise HTTPException(status_code=404, detail=f"Unsupported plot format: {fmt}")
+
     if plot_type == "forest":
-        payload = render_mr_forest_png(frame)
-    elif plot_type == "robustness":
-        payload = render_mr_robustness_png(frame)
+        query = _catalog().query_dataset(
+            dataset_id,
+            "none",
+            None,
+            methods.split(","),
+        )
+        frame = pd.DataFrame(query["rows"])
+        selected_genes = [gene.strip() for gene in (genes or "").split(",") if gene.strip()]
+        renderer = render_mr_forest_pdf if fmt == "pdf" else render_mr_forest_png
+        payload = renderer(frame, width=width or 1800, height=height or 1300, genes=selected_genes or None)
+    elif plot_type == "volcano":
+        query = _catalog().query_dataset(
+            dataset_id,
+            significance_mode,
+            significance_threshold,
+            methods.split(","),
+        )
+        frame = pd.DataFrame(query["rows"])
+        highlighted = [gene.strip() for gene in (highlight_genes or "").split(",") if gene.strip()]
+        renderer = render_mr_volcano_pdf if fmt == "pdf" else render_mr_volcano_png
+        payload = renderer(frame, width=width or 1800, height=height or 1300, highlight_genes=highlighted or None)
+    elif plot_type in {"heatmap", "robustness"}:
+        query = _catalog().query_dataset(
+            dataset_id,
+            significance_mode,
+            significance_threshold,
+            methods.split(","),
+        )
+        frame = pd.DataFrame(query["rows"])
+        selected_genes = [gene.strip() for gene in (genes or "").split(",") if gene.strip()]
+        if plot_type == "robustness" and fmt == "png" and not selected_genes:
+            payload = render_mr_robustness_png(frame, width=width or 1200, height=height or 900)
+        else:
+            renderer = render_mr_heatmap_pdf if fmt == "pdf" else render_mr_heatmap_png
+            payload = renderer(frame, width=width or 1200, height=height or 900, genes=selected_genes or None)
     else:
         raise HTTPException(status_code=404, detail=f"Unknown plot type: {plot_type}")
-    return Response(content=payload, media_type="image/png")
+    media_type = "application/pdf" if fmt == "pdf" else "image/png"
+    return Response(content=payload, media_type=media_type)
 
 
 @app.get("/api/mr/export.xlsx")
@@ -186,6 +262,29 @@ async def export_mr_excel(
         buffer,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="mr_results.xlsx"'},
+    )
+
+
+@app.get("/api/mr/export.csv")
+async def export_mr_csv(
+    dataset_id: str = Query(...),
+    significance_mode: str = Query("none"),
+    significance_threshold: Optional[float] = Query(None),
+    methods: str = Query("ALL"),
+):
+    query = _catalog().query_dataset(
+        dataset_id,
+        significance_mode,
+        significance_threshold,
+        methods.split(","),
+    )
+    rows = query["rows"]
+    frame = pd.DataFrame(rows)
+    payload = frame.to_csv(index=False)
+    return Response(
+        content=payload,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="mr_results.csv"'},
     )
 
 
@@ -318,13 +417,18 @@ def _build_gene_canvas(
 
 
 def _mr_plot_href(plot_type: str, request: MRQueryRequest) -> str:
-    threshold = request.significance_threshold if request.significance_threshold is not None else ""
-    return (
-        f"/api/mr/plots/{plot_type}.png?dataset_id={request.dataset_id}"
-        f"&significance_mode={request.significance_mode}"
-        f"&significance_threshold={threshold}"
-        f"&methods={','.join(request.methods)}"
-    )
+    return f"/api/mr/plots/{plot_type}.png?{_mr_query_string(request)}"
+
+
+def _mr_query_string(request: MRQueryRequest) -> str:
+    params = {
+        "dataset_id": request.dataset_id,
+        "significance_mode": request.significance_mode,
+        "methods": ",".join(request.methods),
+    }
+    if request.significance_threshold is not None:
+        params["significance_threshold"] = request.significance_threshold
+    return urlencode(params)
 
 
 def create_app():

@@ -12,12 +12,25 @@ MR-guided single-cell evidence viewer for the four-organ atlas. The current impl
 - Current cancer routing rule: `(Mixed) Pan-cancer -> organ = ALL`
 - Active frontend path: `visualization_app/static/*`
 - Third-party reference path kept aside: `cellxgene/`
-- Frontend milestone: dynamic editorial-style single-page workspace
+- Frontend milestone: navigation portal plus eQTL workspace
+- About page milestone: project-information page aligned with the current portal UI
+- Portal header milestone: full-width top navigation bar with left/right alignment and a bottom divider line
 - Frontend animation layer: local `GSAP` vendor asset served from `visualization_app/static/vendor/*`
+- Current figure iteration: `eQTL & SC` result cards now keep volcano/forest/heatmap at the same on-page card scale, the forest plot uses red/gray `FDR` points with separate `OR` row tints, and the heatmap has been restyled as `MR Sensitivity Analysis`
 
 ## MVP Scope
 
-- Landing page starts from MR result filtering
+- Root route `/` now serves a navigation homepage for `NEN-MRdb`
+- Homepage includes:
+  - project title and description
+  - `About me` project-introduction page entry via `/static/about.html`
+  - `eQTL-MR Explorer` entry pointing to the existing MR workspace via `/static/eqtl.html`
+  - placeholder `Bidirectional Trait Mendelian Randomization` entry via `/static/trait-mr.html`
+- Existing MR workspace is served separately at `/eqtl`
+- About page now includes:
+  - `Statistics` board with MR and single-cell atlas summary tiles
+  - `Contact Us` section with four contacts
+  - placeholder `News and Update` panel
 - Result table exposes at least:
   - `gene`
   - `method`
@@ -73,14 +86,24 @@ python3 visualization_app/run.py --host 127.0.0.1 --port 18080
 
 ## Current UX Direction
 
-- search setup, MR results, and gene evidence are split into separate views
+- a dedicated portal homepage is now separated from the existing eQTL workflow page
+- the homepage/about/trait pages now share a GPSAdb-style full-width top navigation bar with the brand on the far left, menu on the far right, and a divider line below
+- the About page now mirrors the portal language instead of using an empty placeholder
+- search setup, MR results, and gene evidence remain split into separate views inside the eQTL workspace
 - MR result rows are paginated client-side
 - active frontend ownership has been moved out of the third-party `cellxgene/static/*` tree
 - the active UI now uses a dynamic editorial/analysis-desk layout instead of a plain dashboard
 - mouse-responsive background motion and live query/gene summaries are part of the current frontend layer
 - startup curtain, image skeleton loaders, and GSAP-powered view transitions are part of the current UX
+- the About page uses the shared editorial card system so it stays visually consistent with the existing homepage
+- the portal module-card hover state now preserves readable text contrast for the `eQTL-MR` and `Bidirectional MR` entries
+- the eQTL dataset catalog now keeps the active MR dataset card visibly highlighted with a dataset-tinted selected state synchronized to the left-side query control
+- the result figure row now keeps the forest and heatmap cards visually aligned with the volcano card instead of rendering them at a smaller card height
+- the forest plot now uses a red/gray point legend for `FDR < 0.05` vs `FDR >= 0.05` and a separate non-red row tint for `OR <= 1` vs `OR > 1`
+- the forest plot title is now `MR Forest Plot` with larger Times typography and no subtitle line
+- the heatmap figure is now titled `MR Sensitivity Analysis`, removes the subtitle line, uses larger Times labels, and applies a gray-threshold plus five-metric color scheme
 
 
 #how to start
 -  bash /home/charles/MR/visualization/scripts/start_mvp_server.sh
--  http://127.0.0.1:18080
+-  http://127.0.0.1:8080

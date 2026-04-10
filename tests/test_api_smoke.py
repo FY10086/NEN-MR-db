@@ -58,6 +58,9 @@ class APISmokeTests(unittest.TestCase):
                     "fdr",
                     "beta",
                     "se",
+                    "or",
+                    "or_lci95",
+                    "or_uci95",
                     "heterogeneity_pval",
                     "pleiotropy_pval",
                     "mrpresso_pval",
@@ -65,7 +68,7 @@ class APISmokeTests(unittest.TestCase):
                     "outcome",
                 ]
             )
-            writer.writerow(["GENE2", "Wald ratio", 0.001, 0.01, 0.31, 0.08, "", "", "", 1, "Pan-cancer"])
+            writer.writerow(["GENE2", "Wald ratio", 0.001, 0.01, 0.31, 0.08, 1.36, 1.16, 1.61, "", "", "", 1, "Pan-cancer"])
 
         source_methods = self.results_root / "eQTL_GCST004746_Lung_cancer.csv"
         source_methods.write_text(self.dataset_path.read_text())
@@ -144,7 +147,7 @@ class APISmokeTests(unittest.TestCase):
 
     def test_robustness_plot_tolerates_missing_metrics(self):
         response = self.client.get(
-            "/api/mr/plots/robustness.png",
+            "/api/mr/plots/heatmap.png",
             params={
                 "dataset_id": "eQTL_GCST90477252_Mix_cancer.csv",
                 "significance_mode": "fdr",
@@ -154,6 +157,72 @@ class APISmokeTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         image = Image.open(io.BytesIO(response.content))
+        self.assertEqual(image.format, "PNG")
+
+    def test_volcano_plot_and_pdf_export(self):
+        png_response = self.client.get(
+            "/api/mr/plots/volcano.png",
+            params={
+                "dataset_id": "eQTL_GCST90477252_Mix_cancer.csv",
+                "significance_mode": "fdr",
+                "significance_threshold": 0.05,
+                "methods": "ALL",
+                "highlight_genes": "GENE2",
+            },
+        )
+        self.assertEqual(png_response.status_code, 200)
+        png_image = Image.open(io.BytesIO(png_response.content))
+        self.assertEqual(png_image.format, "PNG")
+
+        pdf_response = self.client.get(
+            "/api/mr/plots/volcano.pdf",
+            params={
+                "dataset_id": "eQTL_GCST90477252_Mix_cancer.csv",
+                "significance_mode": "fdr",
+                "significance_threshold": 0.05,
+                "methods": "ALL",
+                "highlight_genes": "GENE2",
+            },
+        )
+        self.assertEqual(pdf_response.status_code, 200)
+        self.assertEqual(pdf_response.headers["content-type"], "application/pdf")
+
+    def test_forest_plot_accepts_gene_subset(self):
+        response = self.client.get(
+            "/api/mr/plots/forest.png",
+            params={
+                "dataset_id": "eQTL_GCST90477252_Mix_cancer.csv",
+                "significance_mode": "fdr",
+                "significance_threshold": 0.05,
+                "methods": "ALL",
+                "genes": "GENE2",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        image = Image.open(io.BytesIO(response.content))
+        self.assertEqual(image.format, "PNG")
+
+    def test_none_mode_hrefs_do_not_include_empty_threshold(self):
+        response = self.client.post(
+            "/api/mr/query",
+            json={
+                "dataset_id": "eQTL_GCST90477252_Mix_cancer.csv",
+                "significance_mode": "none",
+                "significance_threshold": None,
+                "methods": ["ALL"],
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertNotIn("significance_threshold=", payload["forest_plot_href"])
+        self.assertNotIn("significance_threshold=", payload["robustness_plot_href"])
+        self.assertNotIn("significance_threshold=", payload["excel_href"])
+        self.assertNotIn("significance_threshold=", payload["volcano_plot_href"])
+        self.assertNotIn("significance_threshold=", payload["heatmap_plot_href"])
+
+        forest_response = self.client.get(payload["forest_plot_href"])
+        self.assertEqual(forest_response.status_code, 200)
+        image = Image.open(io.BytesIO(forest_response.content))
         self.assertEqual(image.format, "PNG")
 
 

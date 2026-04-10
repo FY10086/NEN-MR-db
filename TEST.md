@@ -138,6 +138,48 @@ python3 -m unittest tests.test_frontend_contract -v
 ```
 
 Expected:
-- active frontend contract points at `visualization_app/static/index.html`
-- layout includes split views and pagination controls
+- portal homepage contract points at `visualization_app/static/index.html`
+- active eQTL workspace contract points at `visualization_app/static/eqtl.html`
+- homepage navigation points at `/static/about.html` and `/static/trait-mr.html`
+- portal-family pages expose a shared full-width top navigation with `NEN-MRdb` on the left and menu items on the right
+- about page contract includes the project statistics, contacts, and news sections without requiring a duplicated intro hero
+- layout includes homepage navigation plus split views and pagination controls
+- the forest card heading includes `MR Forest Plot`
 - rebuilt UI still preserves the same core DOM ids used by the current SPA script
+
+## 8.5 Dataset Catalog Selection Smoke
+
+After opening `/eqtl` in the browser:
+- click one dataset card inside `Available MR result sets`
+- confirm the left `MR Dataset` select changes to the same dataset
+- confirm the clicked card switches to a clearer highlighted background and the footer chip reads `Selected`
+- switch datasets again and confirm the previous card drops back to the normal state
+
+## 8.6 Figure Card Alignment And Forest Encoding Smoke
+
+After running `Run MR Query` on `/eqtl`:
+- confirm the forest card and heatmap card occupy the same on-page image-card height as the volcano card before any lightbox enlargement
+- confirm the forest panel heading reads `MR Forest Plot`
+- confirm the generated forest plot itself does not show a subtitle line under the title
+- confirm the forest point markers use only two colors for `FDR < 0.05` vs `FDR >= 0.05`, with red for significant points and gray otherwise
+- confirm the forest row backgrounds use only two non-red/non-gray colors for `OR > 1` vs `OR <= 1`
+- confirm the heatmap card heading reads `MR Sensitivity Analysis`
+- confirm the generated heatmap itself does not show a subtitle line under the title
+- confirm `P` and `FDR` cells turn gray when the value is greater than `0.05`
+- confirm `Heterogeneity`, `MR Egger`, and `MR-PRESSO` cells turn gray when the value is less than `0.05`
+- confirm the five metrics otherwise use five distinct non-gray colors with larger text similar to the volcano plot
+
+## 9. Portal Route Smoke
+
+```bash
+curl -fsS http://127.0.0.1:18080/ | head
+curl -fsS http://127.0.0.1:18080/eqtl | head
+curl -fsS http://127.0.0.1:18080/about | head
+curl -fsS http://127.0.0.1:18080/trait-mr | head
+```
+
+Expected:
+- `/` returns the `NEN-MRdb` navigation homepage
+- `/eqtl` returns the existing MR workspace page
+- `/about` returns the project introduction page
+- `/trait-mr` returns the placeholder bidirectional trait MR page

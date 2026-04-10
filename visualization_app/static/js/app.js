@@ -1,4 +1,11 @@
 const PAGE_SIZE = 12;
+const FOREST_DEFAULT_LIMIT = 12;
+const VOLCANO_PLOT_WIDTH = 2600;
+const VOLCANO_PLOT_HEIGHT = 1900;
+const FOREST_PLOT_WIDTH = 2200;
+const FOREST_PLOT_HEIGHT = 1600;
+const HEATMAP_PLOT_WIDTH = 2200;
+const HEATMAP_PLOT_HEIGHT = 1600;
 const hasGsap = typeof window.gsap !== "undefined";
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const shouldAnimate = hasGsap && !prefersReducedMotion;
@@ -13,6 +20,17 @@ const state = {
     gene: null,
     geneContext: null,
     loadingQuery: false,
+    imageVersion: Date.now(),
+    forestSelection: {
+        mode: "default",
+        genes: [],
+        missing: [],
+        defaultGenes: [],
+    },
+    volcanoSelection: {
+        genes: [],
+        missing: [],
+    },
     geneFilters: {
         organ: "ALL",
         condition_group: "",
@@ -52,11 +70,24 @@ function fetchJson(url, options = {}) {
 async function init() {
     try {
         bindEvents();
+        bindImageLightbox();
         setQueryBusy(false);
 
-        const [datasetPayload, methodPayload] = await Promise.all([api.getDatasets(), api.getMethods()]);
-        state.datasets = datasetPayload.datasets || [];
-        state.methods = methodPayload.methods || [];
+        const [datasetResult, methodResult] = await Promise.allSettled([api.getDatasets(), api.getMethods()]);
+
+        if (datasetResult.status === "fulfilled") {
+            state.datasets = datasetResult.value.datasets || [];
+        } else {
+            state.datasets = [];
+            showToast(`Dataset loading failed: ${datasetResult.reason.message}`);
+        }
+
+        if (methodResult.status === "fulfilled") {
+            state.methods = methodResult.value.methods || [];
+        } else {
+            state.methods = [];
+            showToast(`Method loading failed: ${methodResult.reason.message}`);
+        }
 
         renderDatasetOptions();
         renderMethodOptions();
@@ -82,6 +113,30 @@ function bindEvents() {
     document.getElementById("back-to-results").addEventListener("click", () => showView("results"));
     document.getElementById("page-prev").addEventListener("click", () => changePage(-1));
     document.getElementById("page-next").addEventListener("click", () => changePage(1));
+    document.getElementById("volcano-apply").addEventListener("click", applyVolcanoSelection);
+    document.getElementById("volcano-reset").addEventListener("click", resetVolcanoSelection);
+    document.getElementById("volcano-gene-input").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            applyVolcanoSelection();
+        }
+    });
+    document.getElementById("forest-apply").addEventListener("click", applyForestSelection);
+    document.getElementById("forest-reset").addEventListener("click", resetForestSelection);
+    document.getElementById("forest-gene-input").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            applyForestSelection();
+        }
+    });
+    document.getElementById("heatmap-apply").addEventListener("click", applyHeatmapSelection);
+    document.getElementById("heatmap-reset").addEventListener("click", resetHeatmapSelection);
+    document.getElementById("heatmap-gene-input").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            applyHeatmapSelection();
+        }
+    });
     document.getElementById("gene-organ-filter").addEventListener("change", updateGeneFilters);
     document.getElementById("gene-condition-filter").addEventListener("change", updateGeneFilters);
     document.getElementById("gene-celltype-filter").addEventListener("change", updateGeneFilters);
@@ -139,7 +194,10 @@ function renderDatasetOptions() {
     select.innerHTML = state.datasets
         .map((dataset) => `<option value="${escapeHtml(dataset.dataset_id)}">${escapeHtml(datasetBadgeLabel(dataset))}</option>`)
         .join("");
-    document.getElementById("hero-dataset-total").textContent = `${state.datasets.length} loaded`;
+    const heroTotal = document.getElementById("hero-dataset-total");
+    if (heroTotal) {
+        heroTotal.textContent = `${state.datasets.length} loaded`;
+    }
     updateQueryStateBadge();
 }
 
@@ -149,21 +207,31 @@ function renderDatasetCatalog() {
     document.getElementById("dataset-count").textContent = `${state.datasets.length} records`;
     list.innerHTML = state.datasets
         .map((dataset, index) => {
-            const activeClass = dataset.dataset_id === selected ? "active" : "";
+            const isSelected = dataset.dataset_id === selected;
+            const activeClass = isSelected ? "active" : "";
+            const group = organGroup(dataset);
+            const hasSC = hasSingleCellData(dataset);
+            const scClass = hasSC ? "sc-available" : "sc-unavailable";
             return `
-                <article class="dataset-card ${activeClass}" style="--item-index:${index}">
-                    <button class="catalog-pick" type="button" data-dataset="${escapeHtml(dataset.dataset_id)}">
+                <article class="dataset-card ${activeClass} organ-${escapeHtml(group)} ${scClass}" style="--item-index:${index}">
+                    <button
+                        class="catalog-pick"
+                        type="button"
+                        data-dataset="${escapeHtml(dataset.dataset_id)}"
+                        aria-pressed="${isSelected ? "true" : "false"}"
+                        aria-label="Select ${escapeHtml(datasetBadgeLabel(dataset))}"
+                    >
                         <div class="dataset-copy">
-                            <div class="dataset-name" title="${escapeHtml(compactDatasetLabel(dataset))}">${escapeHtml(compactDatasetLabel(dataset))}</div>
-                            <div class="dataset-id" title="${escapeHtml(dataset.dataset_id)}">${escapeHtml(dataset.dataset_id)}</div>
+                            <div class="dataset-name" title="${escapeHtml(organDisplayName(dataset))}">${escapeHtml(organDisplayName(dataset))}</div>
+                            <div class="dataset-id" title="${escapeHtml(dataset.dataset_id)}">${escapeHtml(dataset.dataset_id.replace(/\.csv$/i, ""))}</div>
                         </div>
                         <div class="dataset-meta-row">
                             <span class="dataset-chip">${escapeHtml(datasetSourceLabel(dataset))}</span>
                             <span class="dataset-chip">${escapeHtml(datasetTag(dataset))}</span>
                         </div>
                         <div class="dataset-footer">
-                            <span class="dataset-organ" title="atlas preset ${escapeHtml((dataset.default_organ || "manual").toUpperCase())}">atlas · ${escapeHtml((dataset.default_organ || "manual").toUpperCase())}</span>
-                            <span class="meta-chip">Select</span>
+                            <span class="dataset-sc-badge ${scClass}">${hasSC ? "SC Data Available" : "No SC Data"}</span>
+                            <span class="meta-chip ${isSelected ? "is-selected" : "is-idle"}">${isSelected ? "✓ Selected" : "Select"}</span>
                         </div>
                     </button>
                 </article>
@@ -177,7 +245,6 @@ function renderDatasetCatalog() {
             onDatasetChange();
         });
     });
-
 }
 
 function renderMethodOptions() {
@@ -264,11 +331,9 @@ function renderResultView() {
     document.getElementById("summary-row-count").textContent = String(state.result.row_count);
     document.getElementById("summary-methods").textContent = state.query.methods.join(", ");
     document.getElementById("summary-threshold").textContent = formatThresholdLabel();
-    setImageLink("mr-forest-image", state.result.forest_plot_href);
-    setImageLink("mr-robustness-image", state.result.robustness_plot_href);
-    setDownloadLink("forest-download", state.result.forest_plot_href, "mr_forest.png");
-    setDownloadLink("robustness-download", state.result.robustness_plot_href, "mr_robustness.png");
+    setDownloadLink("result-csv-download", state.result.csv_href, "mr_results.csv");
     setDownloadLink("result-excel-download", state.result.excel_href, "mr_results.xlsx");
+    resetForestSelectionFromResults();
     renderTablePage();
 }
 
@@ -291,15 +356,21 @@ function renderTablePage() {
                         <td>${safe(row.method)}</td>
                         <td>${formatNumber(row.beta)}</td>
                         <td>${formatNumber(row.se)}</td>
+                        <td>${formatNumber(row.or)}</td>
+                        <td>${formatNumber(row.or_lci95)}</td>
+                        <td>${formatNumber(row.or_uci95)}</td>
                         <td>${formatNumber(row.pval)}</td>
                         <td>${formatNumber(row.fdr)}</td>
+                        <td>${formatNumber(row.heterogeneity_pval)}</td>
+                        <td>${formatNumber(row.pleiotropy_pval)}</td>
+                        <td>${formatNumber(row.mrpresso_pval)}</td>
                         <td>${safe(row.nsnp)}</td>
                         <td>${safe(row.outcome)}</td>
                     </tr>
                 `
             )
             .join("")
-        : '<tr><td colspan="8">No rows matched the current filter.</td></tr>';
+        : '<tr><td colspan="14">No rows matched the current filter.</td></tr>';
 
     body.querySelectorAll(".gene-link").forEach((button) => {
         button.addEventListener("click", () => openGene(button.dataset.gene));
@@ -318,6 +389,227 @@ function changePage(delta) {
     }
     state.page += delta;
     renderTablePage();
+}
+
+function resetForestSelectionFromResults() {
+    state.forestSelection.mode = "default";
+    state.forestSelection.missing = [];
+    state.forestSelection.defaultGenes = getDefaultForestGenes();
+    state.forestSelection.genes = [...state.forestSelection.defaultGenes];
+    state.volcanoSelection.genes = [];
+    state.volcanoSelection.missing = [];
+    syncSharedGeneInputs();
+    document.getElementById("volcano-gene-input").value = "";
+    syncResultFigures();
+}
+
+function getDefaultForestGenes() {
+    if (!state.result?.rows?.length) {
+        return [];
+    }
+    const uniqueGenes = [];
+    const seen = new Set();
+    for (const row of state.result.rows) {
+        const gene = row.gene || row.gene_symbol;
+        if (!gene) {
+            continue;
+        }
+        const pval = parseNumeric(row.pval);
+        if (pval === null || pval >= 0.05 || !resolveForestInterval(row)) {
+            continue;
+        }
+        const normalized = String(gene).trim().toUpperCase();
+        if (seen.has(normalized)) {
+            continue;
+        }
+        seen.add(normalized);
+        uniqueGenes.push(String(gene).trim());
+        if (uniqueGenes.length >= FOREST_DEFAULT_LIMIT) {
+            break;
+        }
+    }
+    return uniqueGenes;
+}
+
+function collectAvailableResultGenes() {
+    const geneMap = new Map();
+    for (const row of state.result?.rows || []) {
+        const gene = row.gene || row.gene_symbol;
+        if (!gene) {
+            continue;
+        }
+        geneMap.set(String(gene).trim().toUpperCase(), String(gene).trim());
+    }
+    return geneMap;
+}
+
+function parseGeneInput(elementId) {
+    const raw = document.getElementById(elementId).value.trim();
+    if (!raw) {
+        return [];
+    }
+    return [...new Set(raw.split(/[,\n;，]+/).map((token) => token.trim()).filter(Boolean))];
+}
+
+function resolveRequestedGenes(requestedGenes) {
+    const available = collectAvailableResultGenes();
+    const present = [];
+    const missing = [];
+    const seen = new Set();
+    for (const gene of requestedGenes) {
+        const normalized = String(gene).trim().toUpperCase();
+        if (!normalized || seen.has(normalized)) {
+            continue;
+        }
+        seen.add(normalized);
+        if (available.has(normalized)) {
+            present.push(available.get(normalized));
+        } else {
+            missing.push(String(gene).trim());
+        }
+    }
+    return {present, missing};
+}
+
+function refreshImageVersion() {
+    state.imageVersion = Date.now();
+}
+
+function syncSharedGeneInputs() {
+    const value = state.forestSelection.mode === "custom" ? state.forestSelection.genes.join(", ") : "";
+    document.getElementById("forest-gene-input").value = value;
+    document.getElementById("heatmap-gene-input").value = value;
+}
+
+function applySharedGeneSelection(sourceInputId) {
+    const requestedGenes = parseGeneInput(sourceInputId);
+    if (!requestedGenes.length) {
+        resetForestSelection();
+        return;
+    }
+    const resolved = resolveRequestedGenes(requestedGenes);
+    state.forestSelection.mode = "custom";
+    state.forestSelection.genes = requestedGenes;
+    state.forestSelection.missing = resolved.missing;
+    syncSharedGeneInputs();
+    refreshImageVersion();
+    syncForestPlot();
+    syncHeatmapPlot();
+}
+
+function applyForestSelection() {
+    applySharedGeneSelection("forest-gene-input");
+}
+
+function applyHeatmapSelection() {
+    applySharedGeneSelection("heatmap-gene-input");
+}
+
+function resetForestSelection() {
+    if (!state.result) {
+        return;
+    }
+    state.forestSelection.mode = "default";
+    state.forestSelection.genes = [...state.forestSelection.defaultGenes];
+    state.forestSelection.missing = [];
+    syncSharedGeneInputs();
+    refreshImageVersion();
+    syncForestPlot();
+    syncHeatmapPlot();
+}
+
+function resetHeatmapSelection() {
+    resetForestSelection();
+}
+
+function applyVolcanoSelection() {
+    const requestedGenes = parseGeneInput("volcano-gene-input");
+    if (!requestedGenes.length) {
+        resetVolcanoSelection();
+        return;
+    }
+    const resolved = resolveRequestedGenes(requestedGenes);
+    state.volcanoSelection.genes = requestedGenes;
+    state.volcanoSelection.missing = resolved.missing;
+    document.getElementById("volcano-gene-input").value = requestedGenes.join(", ");
+    refreshImageVersion();
+    syncVolcanoPlot();
+}
+
+function resetVolcanoSelection() {
+    state.volcanoSelection.genes = [];
+    state.volcanoSelection.missing = [];
+    document.getElementById("volcano-gene-input").value = "";
+    refreshImageVersion();
+    syncVolcanoPlot();
+}
+
+function syncResultFigures() {
+    refreshImageVersion();
+    syncVolcanoPlot();
+    syncForestPlot();
+    syncHeatmapPlot();
+}
+
+function syncForestPlot() {
+    const isCustom = state.forestSelection.mode === "custom";
+    const genes = isCustom ? state.forestSelection.genes : state.forestSelection.defaultGenes;
+    const href = buildPlotUrl("forest", "png", {genes});
+    setImageLink("mr-forest-image", href, state.imageVersion);
+    setDownloadLink("forest-download-png", href, "mr_forest.png");
+    setDownloadLink("forest-download-pdf", buildPlotUrl("forest", "pdf", {genes}), "mr_forest.pdf");
+    renderForestSelectionSummary(genes);
+}
+
+function renderForestSelectionSummary(genes) {
+    const node = document.getElementById("forest-selection-summary");
+    if (state.forestSelection.mode === "custom") {
+        node.textContent = buildSharedSelectionSummary("Forest", genes, state.forestSelection.missing);
+        return;
+    }
+    node.textContent = `Default forest view: ${state.forestSelection.defaultGenes.length} ranked genes from the filtered result set.`;
+}
+
+function syncHeatmapPlot() {
+    const isCustom = state.forestSelection.mode === "custom";
+    const genes = isCustom ? state.forestSelection.genes : state.forestSelection.defaultGenes;
+    const href = buildPlotUrl("heatmap", "png", {genes});
+    setImageLink("mr-heatmap-image", href, state.imageVersion);
+    setDownloadLink("heatmap-download-png", href, "mr_heatmap.png");
+    setDownloadLink("heatmap-download-pdf", buildPlotUrl("heatmap", "pdf", {genes}), "mr_heatmap.pdf");
+    renderHeatmapSelectionSummary(genes);
+}
+
+function renderHeatmapSelectionSummary(genes) {
+    const node = document.getElementById("heatmap-selection-summary");
+    if (state.forestSelection.mode === "custom") {
+        node.textContent = buildSharedSelectionSummary("Heatmap", genes, state.forestSelection.missing);
+        return;
+    }
+    node.textContent = `Default heatmap view: matched to the forest panel with ${state.forestSelection.defaultGenes.length} ranked genes.`;
+}
+
+function syncVolcanoPlot() {
+    const genes = state.volcanoSelection.genes;
+    const href = buildPlotUrl("volcano", "png", {highlightGenes: genes});
+    setImageLink("mr-volcano-image", href, state.imageVersion);
+    setDownloadLink("volcano-download-png", href, "mr_volcano.png");
+    setDownloadLink("volcano-download-pdf", buildPlotUrl("volcano", "pdf", {highlightGenes: genes}), "mr_volcano.pdf");
+    renderVolcanoSelectionSummary(genes);
+}
+
+function renderVolcanoSelectionSummary(genes) {
+    const node = document.getElementById("volcano-selection-summary");
+    if (!genes.length) {
+        node.textContent = "Volcano view: all filtered genes are shown, with no manual highlights applied.";
+        return;
+    }
+    node.textContent = buildSharedSelectionSummary("Volcano", genes, state.volcanoSelection.missing);
+}
+
+function buildSharedSelectionSummary(label, genes, missing) {
+    const missingText = missing.length ? ` Missing from current results: ${missing.join(", ")}.` : "";
+    return `${label} selection: ${genes.length} requested gene${genes.length === 1 ? "" : "s"} entered.${missingText}`;
 }
 
 async function openGene(gene) {
@@ -410,7 +702,7 @@ function updateGeneImages() {
     setDownloadLink("export-pdf", `${base}/export.pdf?${params}`, `${state.gene}_canvas.pdf`);
 }
 
-function setImageLink(imageId, src) {
+function setImageLink(imageId, src, version = state.imageVersion) {
     const image = document.getElementById(imageId);
     const frame = image.closest("[data-media-frame]");
     if (frame) {
@@ -431,7 +723,10 @@ function setImageLink(imageId, src) {
         }
     };
 
-    image.src = src;
+    const cacheBust = version || Date.now();
+    const bust = src.includes("?") ? `${src}&_ts=${cacheBust}` : `${src}?_ts=${cacheBust}`;
+    image.src = bust;
+    image.dataset.fullsrc = bust;
 
     if (image.complete && image.naturalWidth > 0) {
         image.onload();
@@ -440,8 +735,86 @@ function setImageLink(imageId, src) {
 
 function setDownloadLink(linkId, href, filename) {
     const link = document.getElementById(linkId);
+    if (!link) {
+        return;
+    }
     link.href = href;
     link.setAttribute("download", filename);
+}
+
+function buildPlotUrl(plotType, format = "png", extra = {}) {
+    const params = new URLSearchParams({
+        dataset_id: state.query.dataset_id,
+        significance_mode: state.query.significance_mode,
+        methods: state.query.methods.join(","),
+    });
+    if (state.query.significance_threshold !== null && state.query.significance_threshold !== undefined && state.query.significance_threshold !== "") {
+        params.set("significance_threshold", String(state.query.significance_threshold));
+    }
+    if (plotType === "volcano") {
+        params.set("width", String(extra.width || VOLCANO_PLOT_WIDTH));
+        params.set("height", String(extra.height || VOLCANO_PLOT_HEIGHT));
+    }
+    if (plotType === "forest") {
+        params.set("width", String(extra.width || FOREST_PLOT_WIDTH));
+        params.set("height", String(extra.height || FOREST_PLOT_HEIGHT));
+    }
+    if (plotType === "heatmap") {
+        params.set("width", String(extra.width || HEATMAP_PLOT_WIDTH));
+        params.set("height", String(extra.height || HEATMAP_PLOT_HEIGHT));
+    }
+    if (Array.isArray(extra.genes) && extra.genes.length) {
+        params.set("genes", extra.genes.join(","));
+    }
+    if (Array.isArray(extra.highlightGenes) && extra.highlightGenes.length) {
+        params.set("highlight_genes", extra.highlightGenes.join(","));
+    }
+    return `/api/mr/plots/${plotType}.${format}?${params.toString()}`;
+}
+
+function bindImageLightbox() {
+    const modal = document.getElementById("image-lightbox");
+    const closeButton = document.getElementById("lightbox-close");
+    document.querySelectorAll(".media-frame img").forEach((image) => {
+        image.addEventListener("dblclick", () => openImageLightbox(image));
+    });
+    closeButton.addEventListener("click", closeImageLightbox);
+    modal.addEventListener("click", (event) => {
+        if (event.target === modal) {
+            closeImageLightbox();
+        }
+    });
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+            closeImageLightbox();
+        }
+    });
+}
+
+function openImageLightbox(sourceImage) {
+    const src = sourceImage.dataset.fullsrc || sourceImage.currentSrc || sourceImage.src;
+    if (!src) {
+        return;
+    }
+    const modal = document.getElementById("image-lightbox");
+    const image = document.getElementById("lightbox-image");
+    const caption = document.getElementById("lightbox-caption");
+    image.src = src;
+    image.alt = sourceImage.alt || "Expanded figure";
+    caption.textContent = `${sourceImage.alt || "Figure"} · Double-click in the workspace to inspect a full-size view.`;
+    modal.classList.remove("hidden");
+    modal.setAttribute("aria-hidden", "false");
+    document.body.dataset.lightboxOpen = "true";
+}
+
+function closeImageLightbox() {
+    const modal = document.getElementById("image-lightbox");
+    if (!modal || modal.classList.contains("hidden")) {
+        return;
+    }
+    modal.classList.add("hidden");
+    modal.setAttribute("aria-hidden", "true");
+    delete document.body.dataset.lightboxOpen;
 }
 
 function setQueryBusy(busy) {
@@ -476,6 +849,9 @@ function updateQueryStateBadge() {
 function buildIdleBadgeText() {
     const payload = collectQueryPayload();
     const datasetShort = payload.dataset_id ? datasetBadgeLabel(findDataset(payload.dataset_id)).slice(0, 22) : "Idle";
+    if (payload.significance_mode === "none") {
+        return datasetShort;
+    }
     return `${datasetShort} / ${payload.significance_mode}`;
 }
 
@@ -498,6 +874,35 @@ function formatNumber(value) {
         return numeric.toFixed(3);
     }
     return numeric.toPrecision(3);
+}
+
+function parseNumeric(value) {
+    if (value === null || value === undefined || value === "") {
+        return null;
+    }
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : null;
+}
+
+function resolveForestInterval(row) {
+    const orValue = parseNumeric(row.or);
+    const low = parseNumeric(row.or_lci95);
+    const high = parseNumeric(row.or_uci95);
+    if (orValue !== null && low !== null && high !== null && orValue > 0 && low > 0 && high > 0) {
+        return {or: orValue, low, high};
+    }
+    const beta = parseNumeric(row.beta);
+    const se = parseNumeric(row.se);
+    if (beta === null || se === null) {
+        return null;
+    }
+    const derivedOr = Math.exp(beta);
+    const derivedLow = Math.exp(beta - 1.96 * se);
+    const derivedHigh = Math.exp(beta + 1.96 * se);
+    if (derivedOr <= 0 || derivedLow <= 0 || derivedHigh <= 0) {
+        return null;
+    }
+    return {or: derivedOr, low: derivedLow, high: derivedHigh};
 }
 
 function safe(value) {
@@ -529,7 +934,7 @@ function animateView(viewName) {
     if (!panel || panel.classList.contains("hidden")) {
         return;
     }
-    const nodes = panel.querySelectorAll(":scope > .workspace-hero, :scope > .summary-ribbon, :scope > .results-layout, :scope > .gene-top-grid, :scope > .canvas-grid, :scope > .landing-layout");
+    const nodes = panel.querySelectorAll(":scope > .workspace-hero, :scope > .summary-ribbon, :scope > .results-layout, :scope > .figure-intro-card, :scope > .results-figure-grid, :scope > .gene-top-grid, :scope > .canvas-grid, :scope > .landing-layout");
     window.gsap.killTweensOf(nodes);
     window.gsap.fromTo(nodes, {opacity: 0.985, y: 3}, {opacity: 1, y: 0, duration: 0.1, stagger: 0.01, ease: "none"});
 }
@@ -549,6 +954,48 @@ function findDataset(datasetId) {
         display_name: datasetId || "",
         default_organ: "",
     };
+}
+
+function organDisplayName(dataset) {
+    const id = dataset?.dataset_id || "";
+    if (!id) return "Dataset";
+    if (id.includes("Mix_cancer")) return "Pan-cancer";
+    if (id.includes("C3_")) {
+        const organToken = (id.match(/C3_([A-Z_]+?)_NEUROENDO/i) || [])[1] || "";
+        if (organToken) return `${humanizeToken(organToken)} Cancer`;
+        return "NEN Cancer";
+    }
+    const cancerMatch = id.match(/GCST\d+_(.+?)\.csv$/i);
+    if (cancerMatch) {
+        let raw = cancerMatch[1];
+        raw = raw.replace(/_African_American$/i, "");
+        raw = raw.replace(/_cancer$/i, "");
+        const parts = raw.split("_").filter(Boolean)
+            .map((p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase());
+        return `${parts.join(" ")} Cancer`;
+    }
+    return id.replace(".csv", "");
+}
+
+function organGroup(dataset) {
+    const id = (dataset?.dataset_id || "").toUpperCase();
+    if (id.includes("MIX_CANCER")) return "pan-cancer";
+    if (id.includes("LUNG")) return "lung";
+    if (id.includes("COLORECTAL")) return "colorectal";
+    if (id.includes("RECTUM") || id.includes("RECTAL")) return "rectum";
+    if (id.includes("STOMACH") || id.includes("GASTRIC")) return "stomach";
+    if (id.includes("PANCREA")) return "pancreas";
+    if (id.includes("SMALL_INTESTINE") || id.includes("SMALLINTESTINE")) return "small-intestine";
+    if (id.includes("BREAST")) return "breast";
+    if (id.includes("PROSTATE")) return "prostate";
+    if (id.includes("THYROID")) return "thyroid";
+    if (id.includes("BLADDER")) return "bladder";
+    if (id.includes("KIDNEY") || id.includes("RENAL")) return "kidney";
+    return "other";
+}
+
+function hasSingleCellData(dataset) {
+    return !!(dataset.default_organ);
 }
 
 function compactDatasetLabel(dataset) {

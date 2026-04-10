@@ -4,11 +4,16 @@ Minimal image rendering helpers for the visualization MVP.
 from __future__ import annotations
 
 import io
-from typing import Iterable, List, Optional, Tuple
+import logging
+import os
+import subprocess
+import tempfile
+import textwrap
+from typing import Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 
 PALETTE = [
@@ -22,72 +27,1043 @@ PALETTE = [
     "#7f7f7f",
 ]
 
+logger = logging.getLogger(__name__)
 
-def render_mr_forest_png(frame: pd.DataFrame, width: int = 960, height: int = 540) -> bytes:
-    image = _new_canvas(width, height)
-    draw = ImageDraw.Draw(image)
-    row_height = max(36, (height - 80) // max(len(frame), 1))
-    center_x = width // 2
-    draw.line((center_x, 40, center_x, height - 30), fill="#b0b4c0", width=2)
-    draw.text((24, 12), "Current Filtered Gene Forest Overview", fill="#102033")
-    for idx, (_, row) in enumerate(frame.reset_index(drop=True).iterrows()):
-        y = 60 + idx * row_height
-        beta = float(row.get("beta", 0.0))
-        se = float(row.get("se", 0.0))
-        ci_low = beta - 1.96 * se
-        ci_high = beta + 1.96 * se
-        x_low = _map_signed(ci_low, width)
-        x_high = _map_signed(ci_high, width)
-        x_beta = _map_signed(beta, width)
-        draw.text((24, y - 8), str(row.get("gene", "")), fill="#1a1a1a")
-        draw.line((x_low, y, x_high, y), fill="#3a506b", width=3)
-        draw.ellipse((x_beta - 5, y - 5, x_beta + 5, y + 5), fill="#ef476f")
-    return _save_png(image)
+PIL_TIMES_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusRoman-Regular.otf"
+PIL_TIMES_BOLD_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusRoman-Bold.otf"
+R_TIMES_FAMILY = "Nimbus Roman"
+FOREST_POINT_SIG_COLOR = "#c23b3b"
+FOREST_POINT_NONSIG_COLOR = "#9aa0a6"
+FOREST_ROW_LOWER_FILL = "#dbe9e1"
+FOREST_ROW_HIGHER_FILL = "#efe2cf"
+HEATMAP_NEUTRAL_FILL = "#d6d8da"
 
 
-def select_robustness_rows(frame: pd.DataFrame, limit: int = 8) -> pd.DataFrame:
-    if frame.empty:
-        return frame.copy()
-    ranked = frame.copy()
-    ranked["_rank_pval"] = pd.to_numeric(ranked.get("pval"), errors="coerce").fillna(1.0)
-    ranked["_rank_fdr"] = pd.to_numeric(ranked.get("fdr"), errors="coerce").fillna(1.0)
-    ranked = ranked.sort_values(["_rank_pval", "_rank_fdr", "gene"], kind="stable")
-    return ranked.head(limit).drop(columns=["_rank_pval", "_rank_fdr"])
+def select_forest_rows(
+    frame: pd.DataFrame,
+    genes: Optional[Sequence[str]] = None,
+    limit: int = 12,
+) -> pd.DataFrame:
+    selected = _prepare_ranked_gene_frame(frame)
+    if selected.empty:
+        return selected
+
+    normalized_genes = _normalize_gene_set(genes)
+    selected = selected.loc[
+        (selected["_or"] > 0)
+        & (selected["_or_lci95"] > 0)
+        & (selected["_or_uci95"] > 0)
+    ].copy()
+    if normalized_genes:
+        selected = selected.loc[selected["_gene_label"].str.upper().isin(normalized_genes)].copy()
+    else:
+        selected = selected.loc[selected["_pval"] < 0.05].copy()
+    if selected.empty:
+        return selected
+
+    selected = _rank_gene_rows(selected, limit=None if normalized_genes else limit)
+    selected["_forest_fdr_group"] = selected.apply(_forest_fdr_group, axis=1)
+    selected["_forest_or_group"] = selected.apply(_forest_or_group, axis=1)
+    selected["_forest_row_fill"] = selected["_forest_or_group"].map(_forest_row_fill)
+    return selected.sort_values(["_or", "_gene_label"], kind="stable").reset_index(drop=True)
+
+
+def select_heatmap_rows(
+    frame: pd.DataFrame,
+    genes: Optional[Sequence[str]] = None,
+    limit: int = 12,
+) -> pd.DataFrame:
+    selected = _prepare_ranked_gene_frame(frame)
+    if selected.empty:
+        return selected
+
+    normalized_genes = _normalize_gene_set(genes)
+    if normalized_genes:
+        selected = selected.loc[selected["_gene_label"].str.upper().isin(normalized_genes)].copy()
+    else:
+        selected = selected.loc[selected["_pval"] < 0.05].copy()
+    if selected.empty:
+        return selected
+    return _rank_gene_rows(selected, limit=None if normalized_genes else limit).reset_index(drop=True)
+
+
+def select_volcano_rows(frame: pd.DataFrame) -> pd.DataFrame:
+    selected = _prepare_ranked_gene_frame(frame)
+    if selected.empty:
+        return selected
+    selected = selected.dropna(subset=["_beta", "_pval"]).copy()
+    selected = selected.loc[selected["_pval"] > 0].copy()
+    if selected.empty:
+        return selected
+    selected = _rank_gene_rows(selected)
+    selected["_neg_log10_p"] = -np.log10(np.clip(selected["_pval"], 1e-300, None))
+    return selected.reset_index(drop=True)
+
+
+def render_mr_forest_png(
+    frame: pd.DataFrame,
+    width: int = 1800,
+    height: int = 1300,
+    genes: Optional[Sequence[str]] = None,
+    limit: int = 12,
+) -> bytes:
+    return render_mr_forest_figure(frame, width=width, height=height, genes=genes, limit=limit, fmt="png")
+
+
+def render_mr_forest_pdf(
+    frame: pd.DataFrame,
+    width: int = 1800,
+    height: int = 1300,
+    genes: Optional[Sequence[str]] = None,
+    limit: int = 12,
+) -> bytes:
+    return render_mr_forest_figure(frame, width=width, height=height, genes=genes, limit=limit, fmt="pdf")
+
+
+def render_mr_forest_figure(
+    frame: pd.DataFrame,
+    width: int,
+    height: int,
+    genes: Optional[Sequence[str]],
+    limit: int,
+    fmt: str,
+) -> bytes:
+    selected = select_forest_rows(frame, genes=genes, limit=limit)
+    title = "MR Forest Plot"
+    subtitle = ""
+
+    export = selected.loc[
+        :,
+        [
+            "_gene_label",
+            "_or",
+            "_or_lci95",
+            "_or_uci95",
+            "_forest_fdr_group",
+            "_forest_or_group",
+            "_forest_row_fill",
+        ],
+    ].copy()
+    export.columns = ["gene_label", "or", "or_lci95", "or_uci95", "point_group", "row_group", "row_fill"]
+    try:
+        return _render_mr_forest_with_r(export, width=width, height=height, fmt=fmt, title=title, subtitle=subtitle)
+    except (subprocess.SubprocessError, OSError) as exc:
+        logger.warning("R forest rendering failed, falling back to PIL renderer: %s", exc)
+    png_payload = _render_mr_forest_png_with_pil(selected, width=width, height=height, title=title, subtitle=subtitle)
+    return png_payload if fmt == "png" else png_to_pdf_bytes(png_payload)
+
+
+def render_mr_volcano_png(
+    frame: pd.DataFrame,
+    width: int = 1800,
+    height: int = 1300,
+    highlight_genes: Optional[Sequence[str]] = None,
+) -> bytes:
+    return render_mr_volcano_figure(frame, width=width, height=height, highlight_genes=highlight_genes, fmt="png")
+
+
+def render_mr_volcano_pdf(
+    frame: pd.DataFrame,
+    width: int = 1800,
+    height: int = 1300,
+    highlight_genes: Optional[Sequence[str]] = None,
+) -> bytes:
+    return render_mr_volcano_figure(frame, width=width, height=height, highlight_genes=highlight_genes, fmt="pdf")
+
+
+def render_mr_volcano_figure(
+    frame: pd.DataFrame,
+    width: int,
+    height: int,
+    highlight_genes: Optional[Sequence[str]],
+    fmt: str,
+) -> bytes:
+    selected = select_volcano_rows(frame)
+    normalized_highlights = _normalize_gene_set(highlight_genes)
+    selected["_volcano_base_category"] = selected.apply(lambda row: _volcano_category(row, normalized_highlights), axis=1)
+    selected["_volcano_category"] = selected["_volcano_base_category"]
+    selected = _attach_volcano_labels(selected, normalized_highlights)
+    auto_label_mask = selected["_volcano_label_group"] == "auto"
+    selected.loc[auto_label_mask, "_volcano_category"] = "Top hits"
+    selected.loc[selected["_volcano_label_group"] == "highlight", "_volcano_category"] = "User selected"
+
+    export = selected.loc[
+        :,
+        [
+            "_gene_label",
+            "_beta",
+            "_pval",
+            "_neg_log10_p",
+            "_volcano_category",
+            "_volcano_label",
+            "_volcano_label_x",
+            "_volcano_label_y",
+            "_volcano_label_group",
+            "_volcano_label_hjust",
+        ],
+    ].copy()
+    export.columns = ["gene_label", "beta", "pval", "neg_log10_p", "category", "label", "label_x", "label_y", "label_group", "label_hjust"]
+    title = "MR Volcano Plot"
+    subtitle = ""
+    try:
+        return _render_mr_volcano_with_r(export, width=width, height=height, fmt=fmt, title=title, subtitle=subtitle)
+    except (subprocess.SubprocessError, OSError) as exc:
+        logger.warning("R volcano rendering failed, falling back to PIL renderer: %s", exc)
+    png_payload = _render_mr_volcano_png_with_pil(selected, width=width, height=height, title=title, subtitle=subtitle)
+    return png_payload if fmt == "png" else png_to_pdf_bytes(png_payload)
+
+
+def select_robustness_rows(
+    frame: pd.DataFrame,
+    limit: int = 8,
+    genes: Optional[Sequence[str]] = None,
+) -> pd.DataFrame:
+    return select_heatmap_rows(frame, genes=genes, limit=limit)
+
+
+def render_mr_heatmap_png(
+    frame: pd.DataFrame,
+    width: int = 1200,
+    height: int = 900,
+    genes: Optional[Sequence[str]] = None,
+    limit: int = 12,
+) -> bytes:
+    return render_mr_heatmap_figure(frame, width=width, height=height, genes=genes, limit=limit, fmt="png")
+
+
+def render_mr_heatmap_pdf(
+    frame: pd.DataFrame,
+    width: int = 1200,
+    height: int = 900,
+    genes: Optional[Sequence[str]] = None,
+    limit: int = 12,
+) -> bytes:
+    return render_mr_heatmap_figure(frame, width=width, height=height, genes=genes, limit=limit, fmt="pdf")
+
+
+def render_mr_heatmap_figure(
+    frame: pd.DataFrame,
+    width: int,
+    height: int,
+    genes: Optional[Sequence[str]],
+    limit: int,
+    fmt: str,
+) -> bytes:
+    selected = select_heatmap_rows(frame, genes=genes, limit=limit)
+    export = _build_heatmap_export(selected)
+    title = "MR Sensitivity Analysis"
+    subtitle = ""
+    try:
+        return _render_mr_heatmap_with_r(export, width=width, height=height, fmt=fmt, title=title, subtitle=subtitle)
+    except (subprocess.SubprocessError, OSError) as exc:
+        logger.warning("R heatmap rendering failed, falling back to PIL renderer: %s", exc)
+    png_payload = _render_mr_heatmap_png_with_pil(export, width=width, height=height, title=title, subtitle=subtitle)
+    return png_payload if fmt == "png" else png_to_pdf_bytes(png_payload)
 
 
 def render_mr_robustness_png(frame: pd.DataFrame, width: int = 960, height: int = 420) -> bytes:
+    return render_mr_heatmap_png(frame, width=width, height=height, limit=8)
+
+
+def _render_mr_forest_png_with_pil(
+    selected: pd.DataFrame,
+    width: int,
+    height: int,
+    title: str,
+    subtitle: str,
+) -> bytes:
     image = _new_canvas(width, height)
     draw = ImageDraw.Draw(image)
+    _draw_centered_text(draw, width // 2, 20, title, fill="#102033", size=40, bold=True)
+
+    if selected.empty:
+        _draw_centered_text(draw, width // 2, max(120, height // 2 - 12), "No eligible OR records are available for the current forest view.", fill="#64748b", size=28)
+        return _save_png(image)
+
+    plot_left = max(220, int(width * 0.17))
+    plot_right = width - max(90, int(width * 0.09))
+    top = max(138, int(height * 0.13))
+    bottom = height - max(250, int(height * 0.22))
+    row_height = max(34, min(78, (bottom - top) // max(len(selected), 1)))
+
+    x_min = min(float(selected["_or_lci95"].min()), 1.0)
+    x_max = max(float(selected["_or_uci95"].max()), 1.0)
+    span = max(x_max - x_min, 0.25)
+    padding = span * 0.08
+    axis_min = max(0.01, x_min - padding)
+    axis_max = x_max + padding
+
+    one_x = _map_linear(1.0, axis_min, axis_max, plot_left, plot_right)
+    _draw_dashed_line(draw, one_x, top - 10, one_x, bottom + 10, fill="#8b98a8")
+    _draw_forest_grid(draw, plot_left, plot_right, top, bottom, axis_min, axis_max, len(selected), row_height)
+    draw.line((plot_left, bottom + 10, plot_right, bottom + 10), fill="#b8c1cc", width=2)
+    _draw_forest_ticks(draw, plot_left, plot_right, bottom + 10, axis_min, axis_max)
+
+    for idx, (_, row) in enumerate(selected.reset_index(drop=True).iterrows()):
+        y = top + idx * row_height
+        point_x = _map_linear(float(row["_or"]), axis_min, axis_max, plot_left, plot_right)
+        low_x = _map_linear(float(row["_or_lci95"]), axis_min, axis_max, plot_left, plot_right)
+        high_x = _map_linear(float(row["_or_uci95"]), axis_min, axis_max, plot_left, plot_right)
+        fill_color = row.get("_forest_row_fill", "#f2f4f7")
+        point_color = _forest_point_color(row)
+
+        draw.rounded_rectangle((26, y - row_height // 2 + 2, width - 24, y + row_height // 2 - 2), radius=16, fill=fill_color)
+        _draw_right_aligned_text(draw, plot_left - 18, y - 15, str(row["_gene_label"]), fill="#364152", size=28, bold=True)
+        draw.line((low_x, y, high_x, y), fill="#2c3e50", width=3)
+        draw.line((low_x, y - 6, low_x, y + 6), fill="#314252", width=2)
+        draw.line((high_x, y - 6, high_x, y + 6), fill="#314252", width=2)
+        draw.ellipse((point_x - 9, y - 9, point_x + 9, y + 9), fill=point_color, outline=point_color)
+
+    _draw_forest_legend(draw, width // 2 - 300, height - 166)
+    _draw_centered_text(draw, (plot_left + plot_right) // 2, height - 224, "Odds Ratio (95% CI)", fill="#1a1a1a", size=30, bold=True)
+    _draw_text(draw, (26, top - 46), "Gene", fill="#1a1a1a", size=30, bold=True)
+    return _save_png(image)
+
+
+def _render_mr_forest_with_r(
+    export: pd.DataFrame,
+    width: int,
+    height: int,
+    fmt: str,
+    title: str,
+    subtitle: str,
+) -> bytes:
+    r_script = textwrap.dedent(
+        """
+        args <- commandArgs(trailingOnly = TRUE)
+        data_path <- args[[1]]
+        out_path <- args[[2]]
+        width_px <- as.numeric(args[[3]])
+        height_px <- as.numeric(args[[4]])
+        file_format <- args[[5]]
+        plot_title <- args[[6]]
+        plot_subtitle <- args[[7]]
+
+        suppressPackageStartupMessages(library(ggplot2))
+
+        forest_data <- read.csv(data_path, stringsAsFactors = FALSE)
+
+        save_plot <- function(plot_object) {
+          if (file_format == "pdf") {
+            ggsave(filename = out_path, plot = plot_object, device = "pdf", width = width_px / 100, height = height_px / 100, units = "in", bg = "white")
+          } else {
+            ggsave(filename = out_path, plot = plot_object, device = "png", width = width_px / 100, height = height_px / 100, units = "in", dpi = 100, bg = "white")
+          }
+        }
+
+        if (nrow(forest_data) == 0) {
+          p_empty <- ggplot() +
+            annotate("text", x = 0, y = 0.1, label = plot_title, size = 8, family = "Nimbus Roman", fontface = "bold", colour = "#102033") +
+            annotate("text", x = 0, y = -0.28, label = "No eligible OR records are available for the current forest view.", size = 5.2, family = "Nimbus Roman", colour = "#64748b") +
+            xlim(-1, 1) + ylim(-1, 1) +
+            theme_void()
+          save_plot(p_empty)
+          quit(save = "no")
+        }
+
+        forest_data$row_id <- seq_len(nrow(forest_data))
+        forest_data$point_group <- factor(
+          forest_data$point_group,
+          levels = c("FDR < 0.05", "FDR >= 0.05")
+        )
+        forest_data$row_group <- factor(
+          forest_data$row_group,
+          levels = c("OR <= 1", "OR > 1")
+        )
+
+        p_forest <- ggplot(forest_data, aes(x = or, y = row_id)) +
+          geom_rect(
+            aes(xmin = -Inf, xmax = Inf, ymin = row_id - 0.46, ymax = row_id + 0.46, fill = row_group),
+            alpha = 1,
+            colour = NA
+          ) +
+          geom_vline(xintercept = 1, linetype = "dashed", colour = "#778392", linewidth = 0.65) +
+          geom_segment(aes(x = or_lci95, xend = or_uci95, y = row_id, yend = row_id), linewidth = 0.8, colour = "#22303c") +
+          geom_segment(aes(x = or_lci95, xend = or_lci95, y = row_id - 0.13, yend = row_id + 0.13), linewidth = 0.55, colour = "#22303c") +
+          geom_segment(aes(x = or_uci95, xend = or_uci95, y = row_id - 0.13, yend = row_id + 0.13), linewidth = 0.55, colour = "#22303c") +
+          geom_point(aes(colour = point_group), size = 3.9) +
+          scale_fill_manual(
+            values = c(
+              "OR <= 1" = "#dbe9e1",
+              "OR > 1" = "#efe2cf"
+            )
+          ) +
+          scale_color_manual(
+            values = c(
+              "FDR < 0.05" = "#c23b3b",
+              "FDR >= 0.05" = "#9aa0a6"
+            )
+          ) +
+          scale_y_continuous(breaks = forest_data$row_id, labels = forest_data$gene_label, expand = expansion(mult = c(0.02, 0.04))) +
+          labs(
+            title = plot_title,
+            x = "Odds Ratio (95% CI)",
+            y = NULL,
+            colour = "FDR",
+            fill = "OR"
+          ) +
+          guides(
+            colour = guide_legend(order = 1, override.aes = list(size = 5)),
+            fill = guide_legend(order = 2)
+          ) +
+          theme_minimal(base_size = 18, base_family = "Nimbus Roman") +
+          theme(
+            text = element_text(family = "Nimbus Roman"),
+            plot.title = element_text(size = 28, face = "bold", hjust = 0.5, colour = "#102033"),
+            panel.grid.major.y = element_blank(),
+            panel.grid.minor = element_blank(),
+            panel.grid.major.x = element_line(colour = "#dde2e7", linewidth = 0.45),
+            axis.text.y = element_text(size = 16.5, colour = "#22303c"),
+            axis.text.x = element_text(size = 15.5, colour = "#22303c"),
+            axis.title.x = element_text(size = 18.5, colour = "#102033", margin = margin(t = 10)),
+            legend.position = "bottom",
+            legend.box = "horizontal",
+            legend.title = element_text(size = 14.5, face = "bold"),
+            legend.text = element_text(size = 13.2),
+            plot.margin = margin(18, 24, 28, 18)
+          )
+
+        save_plot(p_forest)
+        """
+    )
+    return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title=title, subtitle=subtitle, prefix="scmr_forest_")
+
+
+def _render_mr_volcano_with_r(
+    export: pd.DataFrame,
+    width: int,
+    height: int,
+    fmt: str,
+    title: str,
+    subtitle: str,
+) -> bytes:
+    r_script = textwrap.dedent(
+        """
+        args <- commandArgs(trailingOnly = TRUE)
+        data_path <- args[[1]]
+        out_path <- args[[2]]
+        width_px <- as.numeric(args[[3]])
+        height_px <- as.numeric(args[[4]])
+        file_format <- args[[5]]
+        plot_title <- args[[6]]
+        plot_subtitle <- args[[7]]
+
+        suppressPackageStartupMessages(library(ggplot2))
+        suppressPackageStartupMessages(library(ggrepel))
+
+        volcano_data <- read.csv(data_path, stringsAsFactors = FALSE)
+
+        save_plot <- function(plot_object) {
+          if (file_format == "pdf") {
+            ggsave(filename = out_path, plot = plot_object, device = "pdf", width = width_px / 100, height = height_px / 100, units = "in", bg = "white")
+          } else {
+            ggsave(filename = out_path, plot = plot_object, device = "png", width = width_px / 100, height = height_px / 100, units = "in", dpi = 100, bg = "white")
+          }
+        }
+
+        if (nrow(volcano_data) == 0) {
+          p_empty <- ggplot() +
+            annotate("text", x = 0, y = 0.1, label = plot_title, size = 10, fontface = "bold", colour = "#102033") +
+            annotate("text", x = 0, y = -0.28, label = "No eligible beta and p-value pairs are available for the current volcano view.", size = 6.2, colour = "#64748b") +
+            xlim(-1, 1) + ylim(-1, 1) +
+            theme_void()
+          save_plot(p_empty)
+          quit(save = "no")
+        }
+
+        volcano_data$category <- factor(
+          volcano_data$category,
+          levels = c("P > 0.05", "P <= 0.05 and beta < 0", "P <= 0.05 and beta > 0", "Top hits", "User selected")
+        )
+        label_data <- subset(volcano_data, nzchar(label))
+        auto_label_data <- subset(label_data, label_group == "auto")
+        highlight_label_data <- subset(label_data, label_group == "highlight")
+        left_auto_label_data <- subset(auto_label_data, beta < 0)
+        right_auto_label_data <- subset(auto_label_data, beta >= 0)
+        left_highlight_label_data <- subset(highlight_label_data, beta < 0)
+        right_highlight_label_data <- subset(highlight_label_data, beta >= 0)
+        top_hit_data <- subset(volcano_data, category == "Top hits")
+        highlight_point_data <- subset(volcano_data, category == "User selected")
+        beta_range <- range(volcano_data$beta, na.rm = TRUE)
+        beta_span <- diff(beta_range)
+        if (!is.finite(beta_span) || beta_span <= 0) {
+          beta_span <- 1
+        }
+        x_nudge <- max(beta_span * 0.05, 0.06)
+
+        add_label_layer <- function(plot_object, data_frame, label_colour, label_size, nudge_x_value, hjust_value) {
+          if (nrow(data_frame) == 0) {
+            return(plot_object)
+          }
+          plot_object +
+            geom_text_repel(
+              data = data_frame,
+              aes(x = beta, y = neg_log10_p, label = label),
+              inherit.aes = FALSE,
+              size = label_size,
+              family = "Nimbus Roman",
+              fontface = "bold",
+              colour = label_colour,
+              direction = "y",
+              hjust = hjust_value,
+              nudge_x = nudge_x_value,
+              box.padding = 0.44,
+              point.padding = 0.18,
+              force = 5.5,
+              force_pull = 0.22,
+              max.overlaps = Inf,
+              max.iter = 40000,
+              min.segment.length = Inf,
+              segment.color = NA,
+              seed = 42,
+              show.legend = FALSE
+            )
+        }
+
+        p_volcano <- ggplot(volcano_data, aes(x = beta, y = neg_log10_p)) +
+          geom_hline(yintercept = -log10(0.05), linetype = "dashed", linewidth = 0.65, colour = "#7f8a95") +
+          geom_point(aes(colour = category), size = 2.6, alpha = 0.86) +
+          geom_point(
+            data = top_hit_data,
+            inherit.aes = FALSE,
+            aes(x = beta, y = neg_log10_p),
+            size = 3.8,
+            shape = 21,
+            stroke = 0.7,
+            fill = "#c9991a",
+            colour = "#8d6812",
+            alpha = 0.95,
+            show.legend = FALSE
+          ) +
+          geom_point(
+            data = highlight_point_data,
+            inherit.aes = FALSE,
+            aes(x = beta, y = neg_log10_p),
+            size = 4.9,
+            shape = 21,
+            stroke = 1.0,
+            fill = "#1a9a57",
+            colour = "#0d5d33",
+            alpha = 1.0,
+            show.legend = FALSE
+          ) +
+          scale_color_manual(
+            values = c(
+              "P > 0.05" = "#bcc4c3",
+              "P <= 0.05 and beta < 0" = "#4f6fb3",
+              "P <= 0.05 and beta > 0" = "#c76345",
+              "Top hits" = "#c9991a",
+              "User selected" = "#1a9a57"
+            )
+          ) +
+          scale_x_continuous(expand = expansion(mult = c(0.17, 0.17))) +
+          scale_y_continuous(expand = expansion(mult = c(0.04, 0.13))) +
+          labs(
+            title = plot_title,
+            x = "Beta",
+            y = expression(-log[10](P)),
+            colour = NULL
+          ) +
+          coord_cartesian(clip = "off") +
+          theme_minimal(base_size = 22) +
+          theme(
+            text = element_text(family = "Nimbus Roman"),
+            plot.title = element_text(size = 32, face = "bold", hjust = 0.5, colour = "#102033"),
+            panel.grid.minor = element_blank(),
+            panel.grid.major = element_line(colour = "#e1e4e7", linewidth = 0.45),
+            axis.text = element_text(size = 20.5, colour = "#22303c"),
+            axis.title = element_text(size = 24.5, colour = "#102033"),
+            legend.position = "bottom",
+            legend.text = element_text(size = 18),
+            plot.margin = margin(16, 68, 18, 68)
+          )
+
+        p_volcano <- add_label_layer(p_volcano, left_auto_label_data, "#ae7c10", 6.8, -x_nudge, 1)
+        p_volcano <- add_label_layer(p_volcano, right_auto_label_data, "#ae7c10", 6.8, x_nudge, 0)
+        p_volcano <- add_label_layer(p_volcano, left_highlight_label_data, "#127946", 7.3, -x_nudge * 1.08, 1)
+        p_volcano <- add_label_layer(p_volcano, right_highlight_label_data, "#127946", 7.3, x_nudge * 1.08, 0)
+
+        save_plot(p_volcano)
+        """
+    )
+    return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title=title, subtitle=subtitle, prefix="scmr_volcano_")
+
+
+def _render_mr_heatmap_with_r(
+    export: pd.DataFrame,
+    width: int,
+    height: int,
+    fmt: str,
+    title: str,
+    subtitle: str,
+) -> bytes:
+    r_script = textwrap.dedent(
+        """
+        args <- commandArgs(trailingOnly = TRUE)
+        data_path <- args[[1]]
+        out_path <- args[[2]]
+        width_px <- as.numeric(args[[3]])
+        height_px <- as.numeric(args[[4]])
+        file_format <- args[[5]]
+        plot_title <- args[[6]]
+        plot_subtitle <- args[[7]]
+
+        suppressPackageStartupMessages(library(ggplot2))
+
+        heatmap_data <- read.csv(data_path, stringsAsFactors = FALSE)
+
+        save_plot <- function(plot_object) {
+          if (file_format == "pdf") {
+            ggsave(filename = out_path, plot = plot_object, device = "pdf", width = width_px / 100, height = height_px / 100, units = "in", bg = "white")
+          } else {
+            ggsave(filename = out_path, plot = plot_object, device = "png", width = width_px / 100, height = height_px / 100, units = "in", dpi = 100, bg = "white")
+          }
+        }
+
+        if (nrow(heatmap_data) == 0) {
+          p_empty <- ggplot() +
+            annotate("text", x = 0, y = 0.1, label = plot_title, size = 8, fontface = "bold", colour = "#102033") +
+            annotate("text", x = 0, y = -0.28, label = "No ranked genes are available for the current heatmap view.", size = 5.2, colour = "#64748b") +
+            xlim(-1, 1) + ylim(-1, 1) +
+            theme_void()
+          save_plot(p_empty)
+          quit(save = "no")
+        }
+
+        metric_levels <- unique(heatmap_data$metric)
+        gene_levels <- unique(heatmap_data$gene_label)
+        heatmap_data$metric <- factor(heatmap_data$metric, levels = metric_levels)
+        heatmap_data$gene_label <- factor(heatmap_data$gene_label, levels = rev(gene_levels))
+
+        p_heatmap <- ggplot(heatmap_data, aes(x = metric, y = gene_label)) +
+          geom_tile(aes(fill = fill_color), colour = "#f3f1eb", linewidth = 0.75, width = 0.94, height = 0.92) +
+          geom_text(aes(label = display_label, colour = text_color), size = 5.3, family = "Nimbus Roman") +
+          scale_fill_identity() +
+          scale_color_identity() +
+          labs(
+            title = plot_title,
+            x = NULL,
+            y = NULL
+          ) +
+          theme_minimal(base_size = 22, base_family = "Nimbus Roman") +
+          theme(
+            text = element_text(family = "Nimbus Roman"),
+            plot.title = element_text(size = 32, face = "bold", hjust = 0.5, colour = "#102033"),
+            panel.grid = element_blank(),
+            axis.text.x = element_text(size = 20, angle = 0, hjust = 0.5, colour = "#22303c", face = "plain"),
+            axis.text.y = element_text(size = 20, colour = "#22303c", face = "plain"),
+            plot.margin = margin(18, 24, 20, 18)
+          )
+
+        save_plot(p_heatmap)
+        """
+    )
+    return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title=title, subtitle=subtitle, prefix="scmr_heatmap_")
+
+
+def _render_r_figure(
+    export: pd.DataFrame,
+    r_script: str,
+    width: int,
+    height: int,
+    fmt: str,
+    title: str,
+    subtitle: str,
+    prefix: str,
+) -> bytes:
+    with tempfile.TemporaryDirectory(prefix=prefix) as tmpdir:
+        data_path = os.path.join(tmpdir, "figure.csv")
+        out_path = os.path.join(tmpdir, f"figure.{fmt}")
+        export.to_csv(data_path, index=False)
+        try:
+            completed = subprocess.run(
+                ["Rscript", "-e", r_script, data_path, out_path, str(width), str(height), fmt, title, subtitle],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+        except subprocess.CalledProcessError as exc:
+            stderr = exc.stderr.strip()
+            stdout = exc.stdout.strip()
+            message = stderr or stdout or str(exc)
+            raise subprocess.CalledProcessError(exc.returncode, exc.cmd, output=stdout, stderr=message) from exc
+        if completed.stderr.strip():
+            logger.debug("R figure renderer stderr: %s", completed.stderr.strip())
+        with open(out_path, "rb") as handle:
+            return handle.read()
+
+
+def _render_mr_volcano_png_with_pil(
+    selected: pd.DataFrame,
+    width: int,
+    height: int,
+    title: str,
+    subtitle: str,
+) -> bytes:
+    image = _new_canvas(width, height)
+    draw = ImageDraw.Draw(image)
+    _draw_centered_text(draw, width // 2, 18, title, fill="#102033", size=44, bold=True)
+    if selected.empty:
+        _draw_centered_text(draw, width // 2, max(120, height // 2 - 12), "No eligible beta and p-value pairs are available for the current volcano view.", fill="#64748b", size=28)
+        return _save_png(image)
+
+    left = 150
+    top = 92
+    right = width - 110
+    bottom = height - 170
+    beta_min = float(selected["_beta"].min())
+    beta_max = float(selected["_beta"].max())
+    beta_span = max(beta_max - beta_min, 0.5)
+    x_min = beta_min - beta_span * 0.08
+    x_max = beta_max + beta_span * 0.08
+    y_max = max(float(selected["_neg_log10_p"].max()) * 1.08, 1.6)
+    sig_y = _map_linear(-np.log10(0.05), 0.0, y_max, bottom, top)
+    _draw_dashed_line(draw, left, sig_y, right, sig_y, fill="#8b98a8")
+    draw.line((left, bottom, right, bottom), fill="#b8c1cc", width=2)
+    draw.line((left, top, left, bottom), fill="#b8c1cc", width=2)
+    _draw_volcano_x_ticks(draw, left, right, bottom, x_min, x_max)
+    _draw_volcano_y_ticks(draw, left, top, bottom, y_max)
+
+    for _, row in selected.iterrows():
+        x = _map_linear(float(row["_beta"]), x_min, x_max, left, right)
+        y = _map_linear(float(row["_neg_log10_p"]), 0.0, y_max, bottom, top)
+        color = _volcano_point_color(row.get("_volcano_category", "P > 0.05"))
+        category = row.get("_volcano_category", "P > 0.05")
+        if category == "User selected":
+            radius = 12
+            outline = "#0d5d33"
+            width_px = 3
+        elif category == "Top hits":
+            radius = 10
+            outline = "#8d6812"
+            width_px = 2
+        else:
+            radius = 6
+            outline = color
+            width_px = 1
+        draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=color, outline=outline, width=width_px)
+        label = str(row.get("_volcano_label", "")).strip()
+        if label:
+            label_x = _map_linear(float(row["_volcano_label_x"]), x_min, x_max, left, right)
+            label_y = _map_linear(float(row["_volcano_label_y"]), 0.0, y_max, bottom, top)
+            if row.get("_volcano_label_group") == "highlight":
+                text_fill = "#127946"
+                font_size = 44
+            else:
+                text_fill = "#ae7c10"
+                font_size = 40
+            if float(row.get("_volcano_label_hjust", 0.0)) >= 1.0:
+                _draw_right_aligned_text(draw, label_x, label_y - 12, label, fill=text_fill, size=font_size, bold=True)
+            else:
+                _draw_text(draw, (label_x, label_y - 12), label, fill=text_fill, size=font_size, bold=True)
+
+    _draw_centered_text(draw, (left + right) // 2, height - 112, "Beta", fill="#1a1a1a", size=36, bold=True)
+    _draw_text(draw, (24, top - 30), "-log10(P)", fill="#1a1a1a", size=36, bold=True)
+    return _save_png(image)
+
+
+def _render_mr_heatmap_png_with_pil(
+    export: pd.DataFrame,
+    width: int,
+    height: int,
+    title: str,
+    subtitle: str,
+) -> bytes:
+    image = _new_canvas(width, height)
+    draw = ImageDraw.Draw(image)
+    _draw_centered_text(draw, width // 2, 18, title, fill="#102033", size=42, bold=True)
+    if export.empty:
+        _draw_centered_text(draw, width // 2, max(120, height // 2 - 12), "No ranked genes are available for the current heatmap view.", fill="#64748b", size=28)
+        return _save_png(image)
+
+    genes = export["gene_label"].drop_duplicates().tolist()
+    metrics = export["metric"].drop_duplicates().tolist()
+    left = 210
+    top = 128
+    cell_w = max(150, (width - left - 40) // max(len(metrics), 1))
+    cell_h = max(48, min(82, (height - top - 48) // max(len(genes), 1)))
+
+    for col_idx, metric in enumerate(metrics):
+        _draw_centered_text(draw, left + col_idx * cell_w + cell_w // 2, top - 44, metric, fill="#364152", size=28, bold=True)
+
+    lookup = {
+        (str(row["gene_label"]), str(row["metric"])): row
+        for _, row in export.iterrows()
+    }
+    for row_idx, gene in enumerate(genes):
+        y0 = top + row_idx * cell_h
+        _draw_text(draw, (28, y0 + cell_h // 3), gene, fill="#22303c", size=28, bold=True)
+        for col_idx, metric in enumerate(metrics):
+            row = lookup[(gene, metric)]
+            x0 = left + col_idx * cell_w
+            draw.rounded_rectangle((x0, y0, x0 + cell_w - 10, y0 + cell_h - 10), radius=14, fill=row["fill_color"])
+            _draw_text(draw, (x0 + 16, y0 + cell_h // 3), str(row["display_label"]), fill=row["text_color"], size=26, bold=True)
+    return _save_png(image)
+
+
+def _prepare_ranked_gene_frame(frame: pd.DataFrame) -> pd.DataFrame:
+    if frame.empty:
+        return frame.copy()
+    selected = frame.copy()
+    selected["_gene_label"] = _gene_labels(selected)
+    selected["_beta"] = _numeric_series(selected, "beta")
+    selected["_se"] = _numeric_series(selected, "se")
+    selected["_or"] = _numeric_series(selected, "or")
+    selected["_or_lci95"] = _numeric_series(selected, "or_lci95")
+    selected["_or_uci95"] = _numeric_series(selected, "or_uci95")
+    selected["_pval"] = _numeric_series(selected, "pval")
+    selected["_fdr_value"] = _numeric_series(selected, "fdr")
+    fallback_or = np.exp(selected["_beta"])
+    fallback_lci = np.exp(selected["_beta"] - 1.96 * selected["_se"])
+    fallback_uci = np.exp(selected["_beta"] + 1.96 * selected["_se"])
+    selected["_or"] = selected["_or"].fillna(fallback_or)
+    selected["_or_lci95"] = selected["_or_lci95"].fillna(fallback_lci)
+    selected["_or_uci95"] = selected["_or_uci95"].fillna(fallback_uci)
+    selected = selected.loc[selected["_gene_label"].str.strip() != ""].copy()
+    return selected
+
+
+def _rank_gene_rows(frame: pd.DataFrame, limit: Optional[int] = None) -> pd.DataFrame:
+    ranked = frame.copy()
+    ranked["_rank_fdr"] = ranked["_fdr_value"].fillna(1.0)
+    ranked["_rank_pval"] = ranked["_pval"].fillna(1.0)
+    ranked = ranked.sort_values(["_rank_fdr", "_rank_pval", "_gene_label"], kind="stable")
+    ranked = ranked.drop_duplicates(subset=["_gene_label"], keep="first").copy()
+    if limit is not None:
+        ranked = ranked.head(limit).copy()
+    return ranked
+
+
+def _normalize_gene_set(genes: Optional[Sequence[str]]) -> set[str]:
+    return {str(gene).strip().upper() for gene in (genes or []) if str(gene).strip()}
+
+
+def _forest_fdr_group(row: pd.Series) -> str:
+    is_sig = row["_fdr_value"] < 0.05 if not pd.isna(row["_fdr_value"]) else False
+    return "FDR < 0.05" if is_sig else "FDR >= 0.05"
+
+
+def _forest_or_group(row: pd.Series) -> str:
+    return "OR > 1" if float(row["_or"]) > 1 else "OR <= 1"
+
+
+def _forest_row_fill(group: str) -> str:
+    return {
+        "OR <= 1": FOREST_ROW_LOWER_FILL,
+        "OR > 1": FOREST_ROW_HIGHER_FILL,
+    }.get(group, "#f4f5f6")
+
+
+def _forest_point_color(row: pd.Series) -> str:
+    return {
+        "FDR < 0.05": FOREST_POINT_SIG_COLOR,
+        "FDR >= 0.05": FOREST_POINT_NONSIG_COLOR,
+    }.get(str(row.get("_forest_fdr_group", "")), "#607080")
+
+
+def _volcano_category(row: pd.Series, highlight_genes: set[str]) -> str:
+    if str(row["_gene_label"]).upper() in highlight_genes:
+        return "User selected"
+    if row["_pval"] > 0.05:
+        return "P > 0.05"
+    return "P <= 0.05 and beta < 0" if row["_beta"] < 0 else "P <= 0.05 and beta > 0"
+
+
+def _attach_volcano_labels(selected: pd.DataFrame, highlight_genes: set[str]) -> pd.DataFrame:
+    labeled = selected.copy()
+    labeled["_volcano_label"] = ""
+    labeled["_volcano_label_group"] = ""
+    labeled["_volcano_label_x"] = np.nan
+    labeled["_volcano_label_y"] = np.nan
+    labeled["_volcano_label_hjust"] = np.nan
+    if labeled.empty:
+        return labeled
+
+    y_max = max(float(labeled["_neg_log10_p"].max()) * 1.08, 1.6)
+    x_span = max(float(labeled["_beta"].max()) - float(labeled["_beta"].min()), 0.35)
+
+    auto_negative = labeled.loc[labeled["_beta"] < 0].sort_values(["_pval", "_gene_label"], kind="stable").head(5)
+    auto_positive = labeled.loc[labeled["_beta"] > 0].sort_values(["_pval", "_gene_label"], kind="stable").head(5)
+    auto_index = set(auto_negative.index.tolist() + auto_positive.index.tolist())
+
+    highlight_index = set(labeled.index[labeled["_gene_label"].str.upper().isin(highlight_genes)].tolist())
+
+    _assign_volcano_side_labels(
+        labeled,
+        side="left",
+        indices=[idx for idx in auto_negative.index.tolist()],
+        group="auto",
+        x_span=x_span,
+        y_max=y_max,
+    )
+    _assign_volcano_side_labels(
+        labeled,
+        side="right",
+        indices=[idx for idx in auto_positive.index.tolist()],
+        group="auto",
+        x_span=x_span,
+        y_max=y_max,
+    )
+
+    remaining_negative_highlights = [
+        idx
+        for idx in labeled.loc[labeled["_beta"] < 0].sort_values(["_pval", "_gene_label"], kind="stable").index.tolist()
+        if idx in highlight_index and idx not in auto_index
+    ]
+    remaining_positive_highlights = [
+        idx
+        for idx in labeled.loc[labeled["_beta"] >= 0].sort_values(["_pval", "_gene_label"], kind="stable").index.tolist()
+        if idx in highlight_index and idx not in auto_index
+    ]
+    existing_negative_labels = labeled.loc[(labeled["_beta"] < 0) & (labeled["_volcano_label"] != "")]
+    existing_positive_labels = labeled.loc[(labeled["_beta"] >= 0) & (labeled["_volcano_label"] != "")]
+    _assign_volcano_side_labels(
+        labeled,
+        side="left",
+        indices=remaining_negative_highlights,
+        group="highlight",
+        x_span=x_span,
+        y_max=y_max,
+        start_rank=len(existing_negative_labels),
+    )
+    _assign_volcano_side_labels(
+        labeled,
+        side="right",
+        indices=remaining_positive_highlights,
+        group="highlight",
+        x_span=x_span,
+        y_max=y_max,
+        start_rank=len(existing_positive_labels),
+    )
+
+    overlap_highlights = auto_index & highlight_index
+    if overlap_highlights:
+        labeled.loc[list(overlap_highlights), "_volcano_label_group"] = "highlight"
+    _spread_volcano_side_labels(labeled, side="left", y_max=y_max)
+    _spread_volcano_side_labels(labeled, side="right", y_max=y_max)
+    return labeled
+
+
+def _assign_volcano_side_labels(
+    frame: pd.DataFrame,
+    side: str,
+    indices: Sequence[int],
+    group: str,
+    x_span: float,
+    y_max: float,
+    start_rank: int = 0,
+) -> None:
+    valid_indices = [idx for idx in indices if idx in frame.index]
+    if not valid_indices:
+        return
+    base_x_offsets = [0.014, 0.018, 0.022, 0.016, 0.020]
+    base_y_offsets = [0.010, 0.022, 0.036, 0.052, 0.070]
+    hjust = 1.0 if side == "left" else 0.0
+    for offset, idx in enumerate(valid_indices):
+        rank = start_rank + offset
+        beta_value = float(frame.at[idx, "_beta"])
+        neg_log10_value = float(frame.at[idx, "_neg_log10_p"])
+        x_offset = base_x_offsets[rank % len(base_x_offsets)] * x_span
+        y_offset = base_y_offsets[min(rank, len(base_y_offsets) - 1)] * max(y_max, 1.0)
+        label_x = beta_value - x_offset if side == "left" else beta_value + x_offset
+        label_y = min(neg_log10_value + y_offset, y_max * 0.97)
+        frame.at[idx, "_volcano_label"] = str(frame.at[idx, "_gene_label"])
+        frame.at[idx, "_volcano_label_group"] = group
+        frame.at[idx, "_volcano_label_x"] = label_x
+        frame.at[idx, "_volcano_label_y"] = label_y
+        frame.at[idx, "_volcano_label_hjust"] = hjust
+
+
+def _spread_volcano_side_labels(frame: pd.DataFrame, side: str, y_max: float) -> None:
+    if frame.empty:
+        return
+    mask = (frame["_volcano_label"] != "") & (
+        (frame["_volcano_label_hjust"] == 1.0 if side == "left" else frame["_volcano_label_hjust"] == 0.0)
+    )
+    side_frame = frame.loc[mask].sort_values("_volcano_label_y", ascending=False)
+    if side_frame.empty:
+        return
+
+    min_gap = max(y_max * 0.09, 0.62)
+    upper = y_max * 0.97
+    lower = y_max * 0.10
+    previous_y = upper + min_gap
+    for idx, row in side_frame.iterrows():
+        desired = min(float(row["_volcano_label_y"]), upper)
+        adjusted = min(desired, previous_y - min_gap)
+        adjusted = max(adjusted, lower)
+        frame.at[idx, "_volcano_label_y"] = adjusted
+        previous_y = adjusted
+
+
+def _volcano_point_color(category: str) -> str:
+    return {
+        "P > 0.05": "#bcc4c3",
+        "P <= 0.05 and beta < 0": "#4f6fb3",
+        "P <= 0.05 and beta > 0": "#c76345",
+        "Top hits": "#c9991a",
+        "User selected": "#1a9a57",
+    }.get(category, "#607080")
+
+
+def _build_heatmap_export(selected: pd.DataFrame) -> pd.DataFrame:
     metrics = [
         ("pval", "P"),
         ("fdr", "FDR"),
-        ("heterogeneity_pval", "Het"),
-        ("pleiotropy_pval", "Egger"),
-        ("mrpresso_pval", "PRESSO"),
+        ("heterogeneity_pval", "Heterogeneity"),
+        ("pleiotropy_pval", "MR Egger"),
+        ("mrpresso_pval", "MR-PRESSO"),
     ]
-    selected = select_robustness_rows(frame)
-    draw.text((24, 12), "MR Robustness Summary", fill="#102033")
-    draw.text((24, 34), f"Showing top {len(selected)} genes ranked by pval/fdr", fill="#425466")
-    label_w = 176
-    top_y = 64
-    available_h = max(height - top_y - 24, 1)
-    row_h = max(24, min(40, available_h // max(len(selected), 1)))
-    cell_w = max(82, (width - label_w - 40) // max(len(metrics), 1))
-    for col_idx, (_, header) in enumerate(metrics):
-        draw.text((label_w + col_idx * cell_w, top_y - 20), header, fill="#425466")
-    for row_idx, (_, row) in enumerate(selected.reset_index(drop=True).iterrows()):
-        y = top_y + row_idx * row_h
-        if y + row_h > height - 10:
-            break
-        draw.text((24, y + 6), str(row.get("gene", "")), fill="#1a1a1a")
-        for col_idx, (metric, _) in enumerate(metrics):
+    rows: list[dict] = []
+    for _, row in selected.iterrows():
+        gene_label = str(row["_gene_label"])
+        for metric, label in metrics:
             value = _coerce_metric_value(row.get(metric))
-            label = "NA" if value is None else f"{value:.3g}"
-            color = "#e5e7eb" if value is None else _score_color(value)
-            x0 = label_w + col_idx * cell_w
-            draw.rounded_rectangle((x0, y, x0 + cell_w - 10, y + row_h - 6), radius=8, fill=color)
-            draw.text((x0 + 10, y + 6), label, fill="#0f172a")
-    return _save_png(image)
+            fill_color, text_color = _heatmap_cell_style(metric, value)
+            rows.append(
+                {
+                    "gene_label": gene_label,
+                    "metric": label,
+                    "display_label": "NA" if value is None else f"{value:.3g}",
+                    "fill_color": fill_color,
+                    "text_color": text_color,
+                }
+            )
+    return pd.DataFrame(rows, columns=["gene_label", "metric", "display_label", "fill_color", "text_color"])
+
+
+def _heatmap_cell_style(metric: str, value: Optional[float]) -> Tuple[str, str]:
+    neutral = HEATMAP_NEUTRAL_FILL
+    ramps = {
+        "pval": ("#f3dfd8", "#be7464", 1.0 - min(max(value or 0.0, 0.0), 0.05) / 0.05),
+        "fdr": ("#efe4c6", "#ad8330", 1.0 - min(max(value or 0.0, 0.0), 0.05) / 0.05),
+        "heterogeneity_pval": ("#d9e8e5", "#5b8d87", min(max(((value or 0.0) - 0.05) / 0.95, 0.0), 1.0)),
+        "pleiotropy_pval": ("#e2e0ef", "#746c9f", min(max(((value or 0.0) - 0.05) / 0.95, 0.0), 1.0)),
+        "mrpresso_pval": ("#eadfce", "#9c7451", min(max(((value or 0.0) - 0.05) / 0.95, 0.0), 1.0)),
+    }
+    if value is None:
+        return neutral, "#22303c"
+    if metric in {"pval", "fdr"} and value > 0.05:
+        return neutral, "#22303c"
+    if metric in {"heterogeneity_pval", "pleiotropy_pval", "mrpresso_pval"} and value < 0.05:
+        return neutral, "#22303c"
+    start, end, ratio = ramps.get(metric, ("#e3e7e3", "#6f7f75", 0.5))
+    return _interpolate_color(start, end, ratio)
+
+
+def _interpolate_color(start: str, end: str, ratio: float) -> Tuple[str, str]:
+    ratio = min(max(float(ratio), 0.0), 1.0)
+    start_rgb = np.array(_hex_to_rgb(start), dtype=float)
+    end_rgb = np.array(_hex_to_rgb(end), dtype=float)
+    rgb = np.round(start_rgb + ratio * (end_rgb - start_rgb)).astype(int)
+    hex_color = "#{:02x}{:02x}{:02x}".format(*rgb.tolist())
+    luminance = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
+    return hex_color, ("#f9f7f3" if luminance < 140 else "#22303c")
+
+
+def _hex_to_rgb(color: str) -> Tuple[int, int, int]:
+    color = color.lstrip("#")
+    return int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16)
 
 
 def render_feature_plot_png(coords: np.ndarray, expression: np.ndarray, width: int = 640, height: int = 640) -> bytes:
@@ -100,7 +1076,7 @@ def render_feature_plot_png(coords: np.ndarray, expression: np.ndarray, width: i
         intensity = 0 if expr_max <= 0 else int(255 * min(value / expr_max, 1.0))
         color = (255, 255 - intensity, 255 - intensity)
         draw.ellipse((x - 2, y - 2, x + 2, y + 2), fill=color, outline=None)
-    draw.text((16, 12), "Feature Plot", fill="#102033")
+    _draw_text(draw, (16, 12), "Feature Plot", fill="#102033", size=24, bold=True)
     return _save_png(image)
 
 
@@ -115,8 +1091,8 @@ def render_expression_density_png(
     draw = ImageDraw.Draw(image)
     left, top, right, bottom = _plot_bounds(width, height, legend_width=96)
     if len(coords) == 0:
-        draw.text((16, 12), title, fill="#102033")
-        draw.text((16, 38), "No cells in current selection", fill="#64748b")
+        _draw_text(draw, (16, 12), title, fill="#102033", size=24, bold=True)
+        _draw_text(draw, (16, 42), "No cells in current selection", fill="#64748b", size=18)
         return _save_png(image)
 
     grid_w = 120
@@ -133,7 +1109,7 @@ def render_expression_density_png(
     heat_image = Image.fromarray(rgb).resize((right - left, bottom - top))
     image.paste(heat_image, (left, top))
     draw.rounded_rectangle((left, top, right, bottom), radius=18, outline="#d9d8d1", width=2)
-    draw.text((16, 12), title, fill="#102033")
+    _draw_text(draw, (16, 12), title, fill="#102033", size=24, bold=True)
     _draw_density_legend(draw, right + 18, top + 24, bottom - top - 48, max_val=max(float(expr.max()) if len(expr) else 0.0, max_val))
     return _save_png(image)
 
@@ -157,7 +1133,7 @@ def render_categorical_plot_png(
         color = color_map.get(values[idx], "#64748b")
         draw.ellipse((x - 3, y - 3, x + 3, y + 3), fill=color, outline=None)
     draw.rounded_rectangle((left, top, right, bottom), radius=18, outline="#d9d8d1", width=2)
-    draw.text((16, 12), title, fill="#102033")
+    _draw_text(draw, (16, 12), title, fill="#102033", size=24, bold=True)
     _draw_category_legend(draw, right + 18, top + 12, legend_title, color_map)
     return _save_png(image)
 
@@ -169,7 +1145,7 @@ def render_density_plot_png(coords: np.ndarray, categories: Iterable[str], width
 def compose_dashboard_png(tiles: List[Tuple[str, bytes]], width: int = 1280, height: int = 1280) -> bytes:
     image = _new_canvas(width, height)
     draw = ImageDraw.Draw(image)
-    draw.text((24, 12), "scMR Gene Evidence Canvas", fill="#102033")
+    _draw_text(draw, (24, 12), "scMR Gene Evidence Canvas", fill="#102033", size=26, bold=True)
     card_w = (width - 72) // 2
     card_h = (height - 96) // 2
     for idx, (title, payload) in enumerate(tiles[:4]):
@@ -178,7 +1154,7 @@ def compose_dashboard_png(tiles: List[Tuple[str, bytes]], width: int = 1280, hei
         x0 = 24 + col * (card_w + 24)
         y0 = 48 + row * (card_h + 24)
         draw.rounded_rectangle((x0, y0, x0 + card_w, y0 + card_h), radius=20, fill="#ffffff", outline="#d4d8e1")
-        draw.text((x0 + 16, y0 + 14), title, fill="#102033")
+        _draw_text(draw, (x0 + 16, y0 + 14), title, fill="#102033", size=22, bold=True)
         tile_image = Image.open(io.BytesIO(payload)).convert("RGB")
         tile_image.thumbnail((card_w - 32, card_h - 48))
         image.paste(tile_image, (x0 + 16, y0 + 40))
@@ -206,6 +1182,36 @@ def _normalize_coords(coords: np.ndarray, width: int, height: int) -> np.ndarray
     return _normalize_coords_into_bounds(coords, 40, 40, width - 40, height - 40)
 
 
+def _forest_title(frame: pd.DataFrame) -> str:
+    return "MR Analysis: Gene Expression and Cancer Risk"
+
+
+def _gene_labels(frame: pd.DataFrame) -> pd.Series:
+    for column in ("gene", "gene_symbol"):
+        if column in frame.columns:
+            return frame[column].fillna("").astype(str)
+    return pd.Series([""] * len(frame), index=frame.index, dtype="object")
+
+
+def _numeric_series(frame: pd.DataFrame, column: str) -> pd.Series:
+    if column not in frame.columns:
+        return pd.Series(np.nan, index=frame.index, dtype=float)
+    return pd.to_numeric(frame[column], errors="coerce")
+
+
+def _first_nonempty_value(frame: pd.DataFrame, columns: Sequence[str]) -> Optional[str]:
+    for column in columns:
+        if column not in frame.columns:
+            continue
+        values = frame[column].dropna().astype(str).map(str.strip)
+        values = values.loc[values != ""]
+        if not values.empty:
+            return values.iloc[0]
+    return None
+
+
+
+
 def _normalize_coords_into_bounds(coords: np.ndarray, left: int, top: int, right: int, bottom: int) -> np.ndarray:
     if len(coords) == 0:
         return np.zeros((0, 2), dtype=np.int32)
@@ -224,6 +1230,175 @@ def _normalize_coords_into_bounds(coords: np.ndarray, left: int, top: int, right
 def _map_signed(value: float, width: int) -> int:
     clamped = max(-1.5, min(1.5, value))
     return int(120 + ((clamped + 1.5) / 3.0) * (width - 180))
+
+
+def _font(size: int = 24, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    path = PIL_TIMES_BOLD_FONT if bold else PIL_TIMES_FONT
+    try:
+        return ImageFont.truetype(path, size=size)
+    except OSError:
+        return ImageFont.load_default()
+
+
+def _draw_text(draw: ImageDraw.ImageDraw, xy: Tuple[int, int], text: str, fill: str, size: int = 24, bold: bool = False) -> None:
+    draw.text(xy, text, fill=fill, font=_font(size=size, bold=bold))
+
+
+def _draw_centered_text(
+    draw: ImageDraw.ImageDraw,
+    center_x: int,
+    y: int,
+    text: str,
+    fill: str,
+    size: int = 24,
+    bold: bool = False,
+) -> None:
+    font = _font(size=size, bold=bold)
+    bbox = draw.textbbox((0, 0), text, font=font)
+    text_width = bbox[2] - bbox[0]
+    draw.text((center_x - text_width // 2, y), text, fill=fill, font=font)
+
+
+def _draw_right_aligned_text(
+    draw: ImageDraw.ImageDraw,
+    right_x: int,
+    y: int,
+    text: str,
+    fill: str,
+    size: int = 24,
+    bold: bool = False,
+) -> None:
+    font = _font(size=size, bold=bold)
+    bbox = draw.textbbox((0, 0), text, font=font)
+    text_width = bbox[2] - bbox[0]
+    draw.text((right_x - text_width, y), text, fill=fill, font=font)
+
+
+def _map_linear(value: float, source_min: float, source_max: float, target_min: int, target_max: int) -> int:
+    if source_max <= source_min:
+        return (target_min + target_max) // 2
+    normalized = (value - source_min) / (source_max - source_min)
+    normalized = max(0.0, min(1.0, normalized))
+    return int(target_min + normalized * (target_max - target_min))
+
+
+def _draw_dashed_line(
+    draw: ImageDraw.ImageDraw,
+    x0: int,
+    y0: int,
+    x1: int,
+    y1: int,
+    fill: str,
+    dash: int = 8,
+    gap: int = 6,
+) -> None:
+    if x0 == x1:
+        cursor = min(y0, y1)
+        end = max(y0, y1)
+        while cursor < end:
+            draw.line((x0, cursor, x1, min(cursor + dash, end)), fill=fill, width=2)
+            cursor += dash + gap
+        return
+    cursor = min(x0, x1)
+    end = max(x0, x1)
+    while cursor < end:
+        draw.line((cursor, y0, min(cursor + dash, end), y1), fill=fill, width=2)
+        cursor += dash + gap
+
+
+def _draw_forest_ticks(
+    draw: ImageDraw.ImageDraw,
+    left: int,
+    right: int,
+    baseline_y: int,
+    axis_min: float,
+    axis_max: float,
+) -> None:
+    tick_count = 5
+    for idx in range(tick_count):
+        fraction = idx / max(tick_count - 1, 1)
+        value = axis_min + (axis_max - axis_min) * fraction
+        x = int(left + (right - left) * fraction)
+        draw.line((x, baseline_y - 5, x, baseline_y + 5), fill="#8b98a8", width=1)
+        _draw_centered_text(draw, x, baseline_y + 14, f"{value:.2f}", fill="#425466", size=22)
+
+
+def _draw_volcano_x_ticks(
+    draw: ImageDraw.ImageDraw,
+    left: int,
+    right: int,
+    baseline_y: int,
+    axis_min: float,
+    axis_max: float,
+) -> None:
+    tick_count = 5
+    for idx in range(tick_count):
+        fraction = idx / max(tick_count - 1, 1)
+        value = axis_min + (axis_max - axis_min) * fraction
+        x = int(left + (right - left) * fraction)
+        draw.line((x, baseline_y - 6, x, baseline_y + 6), fill="#8b98a8", width=1)
+        _draw_centered_text(draw, x, baseline_y + 14, f"{value:.2f}", fill="#425466", size=22)
+
+
+def _draw_volcano_y_ticks(
+    draw: ImageDraw.ImageDraw,
+    axis_x: int,
+    top: int,
+    bottom: int,
+    y_max: float,
+) -> None:
+    tick_count = 5
+    for idx in range(tick_count):
+        fraction = idx / max(tick_count - 1, 1)
+        value = y_max * fraction
+        y = int(bottom - (bottom - top) * fraction)
+        draw.line((axis_x - 6, y, axis_x + 6, y), fill="#8b98a8", width=1)
+        _draw_right_aligned_text(draw, axis_x - 12, y - 14, f"{value:.1f}", fill="#425466", size=22)
+
+
+def _draw_forest_grid(
+    draw: ImageDraw.ImageDraw,
+    left: int,
+    right: int,
+    top: int,
+    bottom: int,
+    axis_min: float,
+    axis_max: float,
+    row_count: int,
+    row_height: int,
+) -> None:
+    tick_count = 5
+    for idx in range(tick_count):
+        fraction = idx / max(tick_count - 1, 1)
+        value = axis_min + (axis_max - axis_min) * fraction
+        x = _map_linear(value, axis_min, axis_max, left, right)
+        draw.line((x, top - 8, x, bottom + 8), fill="#e3e5e8", width=1)
+    for idx in range(row_count):
+        y = top + idx * row_height
+        draw.line((left, y, right, y), fill="#ececec", width=1)
+
+
+def _draw_forest_legend(draw: ImageDraw.ImageDraw, x: int, y: int) -> None:
+    _draw_text(draw, (x, y), "Point color (FDR)", fill="#1a1a1a", size=22, bold=True)
+    point_items = [
+        ("FDR < 0.05", FOREST_POINT_SIG_COLOR),
+        ("FDR >= 0.05", FOREST_POINT_NONSIG_COLOR),
+    ]
+    for idx, (label, color) in enumerate(point_items):
+        row_y = y + 28 + idx * 26
+        draw.ellipse((x + 4, row_y + 4, x + 20, row_y + 20), fill=color, outline=color)
+        _draw_text(draw, (x + 32, row_y), label, fill="#425466", size=20)
+
+    column_x = x + 290
+    _draw_text(draw, (column_x, y), "Row background (OR)", fill="#1a1a1a", size=22, bold=True)
+    row_items = [
+        ("OR <= 1", FOREST_ROW_LOWER_FILL),
+        ("OR > 1", FOREST_ROW_HIGHER_FILL),
+    ]
+    for idx, (label, color) in enumerate(row_items):
+        row_y = y + 28 + idx * 26
+        draw.rounded_rectangle((column_x + 4, row_y + 2, column_x + 28, row_y + 22), radius=6, fill=color, outline="#cbd3d9")
+        _draw_text(draw, (column_x + 40, row_y), label, fill="#425466", size=20)
 
 
 def _score_color(value: float) -> str:
@@ -286,16 +1461,16 @@ def _density_colormap(normalized: np.ndarray) -> np.ndarray:
 
 
 def _draw_density_legend(draw: ImageDraw.ImageDraw, x: int, y: int, height: int, max_val: float) -> None:
-    draw.text((x, y - 18), "Expression", fill="#425466")
+    _draw_text(draw, (x, y - 18), "Expression", fill="#425466", size=18, bold=True)
     bar_height = max(height, 120)
     for step in range(bar_height):
         ratio = 1.0 - (step / max(bar_height - 1, 1))
         color = tuple(_density_colormap(np.array([[ratio]], dtype=np.float32))[0, 0].tolist())
         draw.line((x, y + step, x + 22, y + step), fill=color, width=1)
     draw.rounded_rectangle((x, y, x + 22, y + bar_height), radius=8, outline="#d9d8d1", width=1)
-    draw.text((x + 30, y), "High", fill="#1a1a1a")
-    draw.text((x + 30, y + bar_height - 14), "Low", fill="#1a1a1a")
-    draw.text((x, y + bar_height + 12), f"max={max_val:.2f}", fill="#64748b")
+    _draw_text(draw, (x + 30, y), "High", fill="#1a1a1a", size=16, bold=True)
+    _draw_text(draw, (x + 30, y + bar_height - 14), "Low", fill="#1a1a1a", size=16, bold=True)
+    _draw_text(draw, (x, y + bar_height + 12), f"max={max_val:.2f}", fill="#64748b", size=14)
 
 
 def _draw_category_legend(
@@ -305,13 +1480,13 @@ def _draw_category_legend(
     legend_title: str,
     color_map: dict,
 ) -> None:
-    draw.text((x, y), legend_title, fill="#425466")
+    _draw_text(draw, (x, y), legend_title, fill="#425466", size=18, bold=True)
     entries = list(color_map.items())
     visible = entries[:10]
     for idx, (label, color) in enumerate(visible):
         item_y = y + 28 + idx * 24
         draw.ellipse((x, item_y, x + 12, item_y + 12), fill=color)
-        draw.text((x + 20, item_y - 2), str(label), fill="#1a1a1a")
+        _draw_text(draw, (x + 20, item_y - 2), str(label), fill="#1a1a1a", size=15)
     remaining = len(entries) - len(visible)
     if remaining > 0:
-        draw.text((x, y + 28 + len(visible) * 24), f"+{remaining} more", fill="#64748b")
+        _draw_text(draw, (x, y + 28 + len(visible) * 24), f"+{remaining} more", fill="#64748b", size=14)

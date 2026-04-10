@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>scMR Viewer</title>
+    <title>NEN-MRdb</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
-<body data-view="landing">
+<body class="portal-page">
     <div class="ambient-shell" aria-hidden="true">
         <div class="ambient ambient-a"></div>
         <div class="ambient ambient-b"></div>
@@ -17,350 +17,64 @@
         <div class="grain-layer"></div>
     </div>
 
-    <div class="app-shell">
-        <aside class="sidebar">
-            <div class="sidebar-inner">
-                <section class="brand-block">
-                    <p class="eyebrow">scMR Signal Atlas</p>
-                    <h1>MR signal into cell evidence.</h1>
-                    <p class="sidebar-copy">
-                        Build the query on the left, read the evidence on the right, and keep exports tied to the same state.
-                    </p>
-                    <div class="brand-band">
-                        <span class="brand-pill">MR filtering</span>
-                        <span class="brand-pill">Atlas routing</span>
-                        <span class="brand-pill">Export-ready</span>
-                    </div>
-                </section>
+    <header class="portal-site-header">
+        <div class="portal-site-header-inner">
+            <a class="portal-brand" href="/static/index.html">NEN-MRdb</a>
+            <nav class="portal-nav" aria-label="Primary">
+                <a class="portal-nav-link is-active" href="/static/index.html" aria-current="page">Home</a>
+                <a class="portal-nav-link" href="/static/eqtl.html">eQTL & SC</a>
+                <a class="portal-nav-link" href="/static/trait-mr.html">Bidirectional MR</a>
+                <a class="portal-nav-link" href="/static/about.html">About me</a>
+            </nav>
+        </div>
+    </header>
 
-                <nav class="view-rail" aria-label="Workflow">
-                    <button id="nav-landing" class="rail-chip active" type="button">Search</button>
-                    <button id="nav-results" class="rail-chip" type="button" disabled>Results</button>
-                    <button id="nav-gene" class="rail-chip" type="button" disabled>Gene</button>
-                </nav>
+    <main class="portal-shell">
 
-                <section class="sidebar-panel query-panel">
-                    <div class="panel-kicker">
-                        <span class="eyebrow">Query Builder</span>
-                        <span id="query-state-badge" class="status-pill">Idle</span>
-                    </div>
-
-                    <label class="control-block">
-                        <span>MR Dataset</span>
-                        <select id="dataset-select"></select>
-                    </label>
-
-                    <div class="control-grid">
-                        <label class="control-block">
-                            <span>Significance</span>
-                            <select id="significance-mode">
-                                <option value="none">None</option>
-                                <option value="pval">p &lt; threshold</option>
-                                <option value="fdr">fdr &lt; threshold</option>
-                            </select>
-                        </label>
-
-                        <label class="control-block">
-                            <span>Threshold</span>
-                            <input id="significance-threshold" type="number" min="0" max="1" step="0.001" value="0.05">
-                        </label>
-                    </div>
-
-                    <div class="control-block">
-                        <span>MR Methods</span>
-                        <div id="method-options" class="method-grid"></div>
-                    </div>
-
-                    <button id="run-query" class="primary-btn" type="button">Run MR Query</button>
-                </section>
-
-                <section class="sidebar-panel compact-panel">
-                    <div class="panel-kicker">
-                        <span class="eyebrow">Session Snapshot</span>
-                    </div>
-
-                    <div class="snapshot-grid">
-                        <article class="snapshot-card snapshot-wide">
-                            <span class="snapshot-label">Dataset</span>
-                            <strong id="active-dataset-label">Not selected</strong>
-                        </article>
-                        <article class="snapshot-card">
-                            <span class="snapshot-label">Rows</span>
-                            <strong id="matched-rows">0</strong>
-                        </article>
-                        <article class="snapshot-card">
-                            <span class="snapshot-label">Gene Scope</span>
-                            <strong id="gene-default-organ">-</strong>
-                        </article>
-                    </div>
-                </section>
-
-                <section class="sidebar-panel note-panel">
-                    <div class="panel-kicker">
-                        <span class="eyebrow">Workflow</span>
-                    </div>
-                    <p class="sidebar-copy">
-                        Search, review, then inspect a gene. The left rail stays stable while the main stage changes.
-                    </p>
-                </section>
+        <section class="section-card portal-hero">
+            <div class="portal-hero-copy">
+                <p class="eyebrow">Neuroendocrine Neoplasm Resource</p>
+                <h1>NEN-MRdb: a Mendelian randomization resource informed by single-cell transcriptomics for neuroendocrine neoplasms</h1>
             </div>
-        </aside>
+            <img class="portal-hero-figure" src="/static/images/nen-mrdb.png" alt="NEN-MRdb overview figure">
+        </section>
 
-        <main class="workspace">
-            <section id="landing-view" class="view-panel">
-                <header class="workspace-hero">
-                    <div class="hero-copy">
-                        <p class="eyebrow">Search</p>
-                        <h2>Choose a study. Set the rule. Read the signal.</h2>
-                        <p class="workspace-copy">
-                            Start from the dataset list, then move directly into ranked MR evidence and gene-level atlas views.
-                        </p>
-                    </div>
-
-                    <div class="hero-boards">
-                        <article class="hero-board hero-board-primary">
-                            <span class="metric-label">Workflow</span>
-                            <strong>Search → Results → Gene</strong>
-                            <p>One interface, one state, one export path.</p>
-                        </article>
-                        <article class="hero-board">
-                            <span class="metric-label">Datasets</span>
-                            <strong id="hero-dataset-total">0 loaded</strong>
-                            <p>Pick a card or use the selector in the left rail.</p>
-                        </article>
-                    </div>
-                </header>
-
-                <div class="landing-layout">
-                    <section class="section-card catalog-card">
-                        <div class="card-head">
-                            <div>
-                                <p class="eyebrow">Dataset Catalog</p>
-                                <h3>Available MR result sets</h3>
-                            </div>
-                            <span id="dataset-count" class="meta-chip">0 records</span>
-                        </div>
-                        <div id="dataset-catalog-list" class="dataset-catalog"></div>
-                    </section>
+        <section class="portal-copy-grid">
+            <article class="section-card portal-copy-card">
+                <div class="portal-copy-block">
+                    <p class="eyebrow">How To Use</p>
+                    <h2>Gene-first exploration</h2>
+                    <p class="workspace-copy">
+                        Start from the eQTL-guided MR evidence to identify candidate genes, then move into the single-cell evidence page to confirm the cell types in which the selected genes are expressed.
+                    </p>
                 </div>
-            </section>
-
-            <section id="results-view" class="view-panel hidden">
-                <header class="workspace-hero workspace-hero-tight">
-                    <div class="hero-copy">
-                        <p class="eyebrow">Result Review</p>
-                        <h2>Review the ranked MR table, then open a gene.</h2>
-                        <p id="query-summary" class="workspace-copy"></p>
-                    </div>
-                    <div class="workspace-actions">
-                        <button id="back-to-search" class="ghost-btn" type="button">Back To Search</button>
-                        <a id="result-excel-download" class="ghost-btn" href="#" download>Download Excel</a>
-                    </div>
-                </header>
-
-                <section class="summary-ribbon">
-                    <article class="ribbon-card">
-                        <span class="metric-label">Rows</span>
-                        <strong id="summary-row-count">0</strong>
-                    </article>
-                    <article class="ribbon-card">
-                        <span class="metric-label">Methods</span>
-                        <strong id="summary-methods">ALL</strong>
-                    </article>
-                    <article class="ribbon-card">
-                        <span class="metric-label">Threshold</span>
-                        <strong id="summary-threshold">none</strong>
-                    </article>
-                    <article class="ribbon-card ribbon-card-wide">
-                        <span class="metric-label">Reading Window</span>
-                        <strong id="results-window-range">Rows 0-0</strong>
-                    </article>
-                </section>
-
-                <div class="results-layout">
-                    <section class="section-card table-card">
-                        <div class="card-head">
-                            <div>
-                                <p class="eyebrow">MR Table</p>
-                                <h3>Current filtered records</h3>
-                            </div>
-                            <span id="page-indicator" class="meta-chip">Page 1 / 1</span>
-                        </div>
-
-                        <div class="table-wrap">
-                            <table id="results-table">
-                                <thead>
-                                    <tr>
-                                        <th>Gene</th>
-                                        <th>Method</th>
-                                        <th>Beta</th>
-                                        <th>SE</th>
-                                        <th>pval</th>
-                                        <th>fdr</th>
-                                        <th>nsnp</th>
-                                        <th>Outcome</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="results-table-body"></tbody>
-                            </table>
-                        </div>
-
-                        <div id="results-pagination" class="pagination-bar">
-                            <button id="page-prev" class="ghost-btn" type="button">Previous</button>
-                            <button id="page-next" class="ghost-btn" type="button">Next</button>
-                        </div>
-                    </section>
-
-                    <aside class="results-side">
-                        <article class="section-card evidence-card evidence-card-large">
-                            <div class="card-head">
-                                <div>
-                                    <p class="eyebrow">Overview Figure</p>
-                                    <h3>Forest overview</h3>
-                                </div>
-                                <a id="forest-download" class="inline-link" href="#" download>Download</a>
-                            </div>
-                            <div class="media-frame is-loading" data-media-frame>
-                                <div class="media-loader"><span></span></div>
-                                <img id="mr-forest-image" alt="Current filtered gene forest overview">
-                            </div>
-                        </article>
-
-                        <article class="section-card evidence-card">
-                            <div class="card-head">
-                                <div>
-                                    <p class="eyebrow">Robustness</p>
-                                    <h3>MR robustness summary</h3>
-                                </div>
-                                <a id="robustness-download" class="inline-link" href="#" download>Download</a>
-                            </div>
-                            <div class="media-frame is-loading" data-media-frame>
-                                <div class="media-loader"><span></span></div>
-                                <img id="mr-robustness-image" alt="Current filtered gene robustness summary">
-                            </div>
-                        </article>
-                    </aside>
+            </article>
+            <article class="section-card portal-copy-card">
+                <div class="portal-copy-block">
+                    <p class="eyebrow">How To Use</p>
+                    <h2>Trait-first interpretation</h2>
+                    <p class="workspace-copy">
+                        Use bidirectional trait MR to explore phenotypes and clinically relevant characteristics associated with neuroendocrine neoplasms.
+                    </p>
                 </div>
-            </section>
+            </article>
+        </section>
 
-            <section id="gene-view" class="view-panel hidden">
-                <header class="workspace-hero workspace-hero-tight">
-                    <div class="hero-copy">
-                        <p class="eyebrow">Gene Evidence</p>
-                        <h2 id="gene-title">Gene board</h2>
-                        <p id="gene-subtitle" class="workspace-copy"></p>
-                    </div>
-                    <div class="workspace-actions">
-                        <button id="back-to-results" class="ghost-btn" type="button">Back To Results</button>
-                        <a id="export-png" class="ghost-btn" href="#" download>Save PNG</a>
-                        <a id="export-pdf" class="ghost-btn" href="#" download>Save PDF</a>
-                    </div>
-                </header>
+        <section class="portal-module-grid">
+            <a class="section-card portal-module-card portal-module-card-primary" href="/static/eqtl.html">
+                <h3>Integrative eQTL–Single-Cell Analysis</h3>
+                <p class="workspace-copy">
+                    Review MR result tables and summary plots, then inspect gene-level single-cell evidence.
+                </p>
+            </a>
 
-                <div class="gene-top-grid">
-                    <section class="section-card filter-card">
-                        <div class="card-head">
-                            <div>
-                                <p class="eyebrow">Context Filters</p>
-                                <h3>Atlas evidence scope</h3>
-                            </div>
-                            <div id="gene-meta-pills" class="meta-pills"></div>
-                        </div>
-
-                        <div class="filter-grid compact">
-                            <label class="control-block">
-                                <span>Organ</span>
-                                <select id="gene-organ-filter"></select>
-                            </label>
-                            <label class="control-block">
-                                <span>Condition Group</span>
-                                <select id="gene-condition-filter"></select>
-                            </label>
-                            <label class="control-block">
-                                <span>Celltype</span>
-                                <select id="gene-celltype-filter"></select>
-                            </label>
-                        </div>
-
-                        <div id="gene-empty-state" class="empty-state hidden"></div>
-                    </section>
-
-                    <aside class="section-card gene-note-card">
-                        <div class="card-head">
-                            <div>
-                                <p class="eyebrow">Board</p>
-                                <h3>Four linked plot views.</h3>
-                            </div>
-                        </div>
-                        <p class="workspace-copy">
-                            All four plots follow the same current filters and export state.
-                        </p>
-                        <div class="mini-metrics">
-                            <span class="meta-pill" id="gene-current-organ">Organ: ALL</span>
-                            <span class="meta-pill" id="gene-current-filters">Condition / Celltype: Any</span>
-                        </div>
-                    </aside>
-                </div>
-
-                <section class="canvas-grid">
-                    <article class="section-card canvas-card canvas-card-feature">
-                        <div class="card-head">
-                            <div>
-                                <p class="eyebrow">Plot A</p>
-                                <h3>Feature Plot</h3>
-                            </div>
-                        </div>
-                        <div class="media-frame is-loading" data-media-frame>
-                            <div class="media-loader"><span></span></div>
-                            <img id="gene-feature-image" alt="Feature plot">
-                        </div>
-                    </article>
-
-                    <article class="section-card canvas-card">
-                        <div class="card-head">
-                            <div>
-                                <p class="eyebrow">Plot B</p>
-                                <h3>Expression Density</h3>
-                            </div>
-                        </div>
-                        <div class="media-frame is-loading" data-media-frame>
-                            <div class="media-loader"><span></span></div>
-                            <img id="gene-density-image" alt="Density plot">
-                        </div>
-                    </article>
-
-                    <article class="section-card canvas-card">
-                        <div class="card-head">
-                            <div>
-                                <p class="eyebrow">Plot C</p>
-                                <h3>Organ View</h3>
-                            </div>
-                        </div>
-                        <div class="media-frame is-loading" data-media-frame>
-                            <div class="media-loader"><span></span></div>
-                            <img id="gene-organ-image" alt="Organ view">
-                        </div>
-                    </article>
-
-                    <article class="section-card canvas-card">
-                        <div class="card-head">
-                            <div>
-                                <p class="eyebrow">Plot D</p>
-                                <h3>Celltype View</h3>
-                            </div>
-                        </div>
-                        <div class="media-frame is-loading" data-media-frame>
-                            <div class="media-loader"><span></span></div>
-                            <img id="gene-celltype-image" alt="Celltype view">
-                        </div>
-                    </article>
-                </section>
-            </section>
-        </main>
-    </div>
-
-    <div id="toast" class="toast"></div>
-    <script src="/static/vendor/gsap.min.js"></script>
-    <script src="/static/js/app.js"></script>
+            <a class="section-card portal-module-card portal-module-card-primary" href="/static/trait-mr.html">
+                <h3>Bidirectional Trait Mendelian Randomization</h3>
+                <p class="workspace-copy">
+                    Explore phenotype-oriented Mendelian randomization evidence related to neuroendocrine neoplasms.
+                </p>
+            </a>
+        </section>
+    </main>
 </body>
 </html>
