@@ -49,6 +49,7 @@ VOLCANO_P_CUTOFF = 0.05
 VOLCANO_ABS_BETA_CUTOFF = 0.10
 VOLCANO_TOP_N = 10
 VOLCANO_X_CAP_QUANTILE = 0.995
+VOLCANO_LABELS_PER_SIDE = 5
 
 
 def select_forest_rows(
@@ -525,30 +526,30 @@ def _render_mr_volcano_with_r(
           if (nrow(data_frame) == 0) {
             return(plot_object)
           }
-          plot_object +
-            geom_label_repel(
-              data = data_frame,
-              aes(x = beta_plot, y = neg_log10_p, label = label),
-              inherit.aes = FALSE,
-              size = label_size,
-              family = "__R_UI_FAMILY__",
-              fontface = "italic",
-              colour = label_colour,
-              fill = label_fill,
-              nudge_x = data_frame$nudge_x_plot,
-              nudge_y = data_frame$nudge_y,
-              box.padding = 0.22,
-              point.padding = 0.14,
-              force = 4.1,
-              force_pull = 1.15,
-              max.overlaps = Inf,
-              max.iter = 40000,
-              min.segment.length = 0,
-              segment.color = "#98A2B3",
-              label.size = 0.22,
-              seed = 42,
-              show.legend = FALSE
-            )
+        plot_object +
+          geom_label_repel(
+            data = data_frame,
+            aes(x = beta_plot, y = neg_log10_p, label = label),
+            inherit.aes = FALSE,
+            size = label_size,
+            family = "__R_UI_FAMILY__",
+            fontface = "italic",
+            colour = label_colour,
+            fill = label_fill,
+            nudge_x = data_frame$nudge_x_plot,
+            nudge_y = data_frame$nudge_y,
+            box.padding = 0.22,
+            point.padding = 0.14,
+            force = 4.1,
+            force_pull = 1.15,
+            max.overlaps = Inf,
+            max.iter = 40000,
+            min.segment.length = 0,
+            segment.color = NA,
+            label.size = 0.22,
+            seed = 42,
+            show.legend = FALSE
+          )
         }
 
         p_volcano <- ggplot(volcano_data, aes(x = beta_plot, y = neg_log10_p)) +
@@ -796,7 +797,9 @@ def _render_mr_volcano_png_with_pil(
         if label:
             label_x = _map_linear(float(np.arcsinh(float(row["_volcano_label_x"]))), x_min, x_max, left, right)
             label_y = _map_linear(float(row["_volcano_label_y"]), 0.0, y_max, bottom, top)
-            draw.line((x, y, label_x, label_y), fill="#98A2B3", width=2)
+            delta = np.hypot(label_x - x, label_y - y)
+            if delta > 12:
+                draw.line((x, y, label_x, label_y), fill="#98A2B3", width=2)
             if row.get("_volcano_label_group") == "highlight":
                 text_fill = "#2f5d50"
                 font_size = 38
@@ -965,28 +968,10 @@ def _attach_volcano_labels(selected: pd.DataFrame, highlight_genes: set[str]) ->
     auto_index = set(auto_negative.index.tolist() + auto_positive.index.tolist())
 
     highlight_index = set(labeled.index[labeled["_gene_label"].str.upper().isin(highlight_genes)].tolist())
-
-    _assign_volcano_side_labels(
-        labeled,
-        side="left",
-        indices=[idx for idx in auto_negative.index.tolist()],
-        group="auto",
-        x_span=x_span,
-        y_max=y_max,
-    )
-    _assign_volcano_side_labels(
-        labeled,
-        side="right",
-        indices=[idx for idx in auto_positive.index.tolist()],
-        group="auto",
-        x_span=x_span,
-        y_max=y_max,
-    )
-
     remaining_highlights = [
         idx
         for idx in labeled.sort_values(["_pval", "_gene_label"], kind="stable").index.tolist()
-        if idx in highlight_index and idx not in auto_index
+        if idx in highlight_index
     ]
     remaining_negative_highlights = []
     remaining_positive_highlights = []
@@ -998,26 +983,50 @@ def _attach_volcano_labels(selected: pd.DataFrame, highlight_genes: set[str]) ->
             remaining_positive_highlights.append(idx)
         else:
             remaining_positive_highlights.append(idx)
-    existing_negative_labels = labeled.loc[(labeled["_beta"] < 0) & (labeled["_volcano_label"] != "")]
-    existing_positive_labels = labeled.loc[(labeled["_beta"] >= 0) & (labeled["_volcano_label"] != "")]
-    _assign_volcano_side_labels(
+
+    left_used = _assign_volcano_side_labels(
         labeled,
         side="left",
         indices=remaining_negative_highlights,
         group="highlight",
         x_span=x_span,
         y_max=y_max,
-        start_rank=len(existing_negative_labels),
+        limit=VOLCANO_LABELS_PER_SIDE,
     )
-    _assign_volcano_side_labels(
+    remaining_slots = max(VOLCANO_LABELS_PER_SIDE - left_used, 0)
+    if remaining_slots > 0:
+        _assign_volcano_side_labels(
+            labeled,
+            side="left",
+            indices=auto_negative.index.tolist(),
+            group="auto",
+            x_span=x_span,
+            y_max=y_max,
+            start_rank=left_used,
+            limit=remaining_slots,
+        )
+
+    right_used = _assign_volcano_side_labels(
         labeled,
         side="right",
         indices=remaining_positive_highlights,
         group="highlight",
         x_span=x_span,
         y_max=y_max,
-        start_rank=len(existing_positive_labels),
+        limit=VOLCANO_LABELS_PER_SIDE,
     )
+    remaining_slots = max(VOLCANO_LABELS_PER_SIDE - right_used, 0)
+    if remaining_slots > 0:
+        _assign_volcano_side_labels(
+            labeled,
+            side="right",
+            indices=auto_positive.index.tolist(),
+            group="auto",
+            x_span=x_span,
+            y_max=y_max,
+            start_rank=right_used,
+            limit=remaining_slots,
+        )
 
     overlap_highlights = auto_index & highlight_index
     if overlap_highlights:
@@ -1035,14 +1044,18 @@ def _assign_volcano_side_labels(
     x_span: float,
     y_max: float,
     start_rank: int = 0,
-) -> None:
+    limit: Optional[int] = None,
+) -> int:
     valid_indices = [idx for idx in indices if idx in frame.index]
     if not valid_indices:
-        return
+        return 0
     base_x_offsets = [0.006, 0.008, 0.010, 0.007, 0.009]
     base_y_offsets = [0.004, 0.010, 0.018, 0.028, 0.040]
     hjust = 1.0 if side == "left" else 0.0
+    count = 0
     for offset, idx in enumerate(valid_indices):
+        if limit is not None and count >= limit:
+            break
         rank = start_rank + offset
         beta_value = float(frame.at[idx, "_beta"])
         neg_log10_value = float(frame.at[idx, "_neg_log10_p"])
@@ -1055,6 +1068,8 @@ def _assign_volcano_side_labels(
         frame.at[idx, "_volcano_label_x"] = label_x
         frame.at[idx, "_volcano_label_y"] = label_y
         frame.at[idx, "_volcano_label_hjust"] = hjust
+        count += 1
+    return count
 
 
 def _spread_volcano_side_labels(frame: pd.DataFrame, side: str, y_max: float) -> None:
