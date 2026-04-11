@@ -29,7 +29,7 @@ PALETTE = [
 
 logger = logging.getLogger(__name__)
 
-FONT_THEME = os.environ.get("SCMR_FONT_THEME", "sans").strip().lower()
+FONT_THEME = os.environ.get("SCMR_FONT_THEME", "times").strip().lower()
 if FONT_THEME == "times":
     PIL_UI_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusRoman-Regular.otf"
     PIL_UI_BOLD_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusRoman-Bold.otf"
@@ -43,8 +43,12 @@ FOREST_POINT_NONSIG_COLOR = "#9aa0a6"
 FOREST_ROW_LOWER_FILL = "#dbe9e1"
 FOREST_ROW_HIGHER_FILL = "#efe2cf"
 HEATMAP_NEUTRAL_FILL = "#a8adb3"
-HEATMAP_NOTE_TITLE = "Interpretive Caution"
-HEATMAP_NOTE_TEXT = "Gray tiles warrant cautious interpretation."
+HEATMAP_NOTE_TITLE = "Flagged Genes"
+HEATMAP_NOTE_TEXT = "Gray tiles flag caution."
+VOLCANO_P_CUTOFF = 0.05
+VOLCANO_ABS_BETA_CUTOFF = 0.10
+VOLCANO_TOP_N = 10
+VOLCANO_X_CAP_QUANTILE = 0.995
 
 
 def select_forest_rows(
@@ -188,8 +192,11 @@ def render_mr_volcano_figure(
 ) -> bytes:
     selected = select_volcano_rows(frame)
     normalized_highlights = _normalize_gene_set(highlight_genes)
-    selected["_volcano_base_category"] = selected.apply(lambda row: _volcano_category(row, normalized_highlights), axis=1)
+    selected["_volcano_base_category"] = selected.apply(_volcano_category, axis=1)
     selected["_volcano_category"] = selected["_volcano_base_category"]
+    if normalized_highlights:
+        highlight_mask = selected["_gene_label"].str.upper().isin(normalized_highlights)
+        selected.loc[highlight_mask, "_volcano_category"] = "User selected"
     selected = _attach_volcano_labels(selected, normalized_highlights)
     auto_label_mask = selected["_volcano_label_group"] == "auto"
     selected.loc[auto_label_mask, "_volcano_category"] = "Top hits"
@@ -210,7 +217,18 @@ def render_mr_volcano_figure(
             "_volcano_label_hjust",
         ],
     ].copy()
-    export.columns = ["gene_label", "beta", "pval", "neg_log10_p", "category", "label", "label_x", "label_y", "label_group", "label_hjust"]
+    export.columns = [
+        "gene_label",
+        "beta",
+        "pval",
+        "neg_log10_p",
+        "category",
+        "label",
+        "label_x",
+        "label_y",
+        "label_group",
+        "label_hjust",
+    ]
     title = "MR Volcano Plot"
     subtitle = ""
     try:
@@ -472,7 +490,7 @@ def _render_mr_volcano_with_r(
         if (nrow(volcano_data) == 0) {
           p_empty <- ggplot() +
             annotate("text", x = 0, y = 0.1, label = plot_title, size = 10, family = "__R_UI_FAMILY__", fontface = "bold", colour = "#102033") +
-            annotate("text", x = 0, y = -0.28, label = "No eligible beta and p-value pairs are available for the current volcano view.", size = 6.2, family = "__R_UI_FAMILY__", colour = "#64748b") +
+            annotate("text", x = 0, y = -0.28, label = "No eligible MR effect-size rows are available for the current volcano view.", size = 6.2, family = "__R_UI_FAMILY__", colour = "#64748b") +
             xlim(-1, 1) + ylim(-1, 1) +
             theme_void()
           save_plot(p_empty)
@@ -481,104 +499,114 @@ def _render_mr_volcano_with_r(
 
         volcano_data$category <- factor(
           volcano_data$category,
-          levels = c("P > 0.05", "P <= 0.05 and beta < 0", "P <= 0.05 and beta > 0", "Top hits", "User selected")
+          levels = c("NS", "Negative", "Positive", "Top hits", "User selected")
         )
+        abs_beta <- abs(volcano_data$beta)
+        x_cap <- as.numeric(stats::quantile(abs_beta, probs = __VOLCANO_X_CAP_QUANTILE__, na.rm = TRUE, names = FALSE))
+        if (!is.finite(x_cap) || x_cap <= 0) {
+          x_cap <- max(abs_beta, na.rm = TRUE)
+        }
+        x_cap <- max(x_cap, __VOLCANO_ABS_BETA_CUTOFF__ * 1.5, 0.2)
+        x_limit <- asinh(x_cap)
+        volcano_data$beta_plot <- asinh(volcano_data$beta)
         label_data <- subset(volcano_data, nzchar(label))
+        label_data$label_x_plot <- asinh(label_data$label_x)
+        label_data$nudge_x_plot <- label_data$label_x_plot - label_data$beta_plot
+        label_data$nudge_y <- label_data$label_y - label_data$neg_log10_p
         auto_label_data <- subset(label_data, label_group == "auto")
         highlight_label_data <- subset(label_data, label_group == "highlight")
-        left_auto_label_data <- subset(auto_label_data, beta < 0)
-        right_auto_label_data <- subset(auto_label_data, beta >= 0)
-        left_highlight_label_data <- subset(highlight_label_data, beta < 0)
-        right_highlight_label_data <- subset(highlight_label_data, beta >= 0)
         top_hit_data <- subset(volcano_data, category == "Top hits")
         highlight_point_data <- subset(volcano_data, category == "User selected")
-        beta_range <- range(volcano_data$beta, na.rm = TRUE)
-        beta_span <- diff(beta_range)
-        if (!is.finite(beta_span) || beta_span <= 0) {
-          beta_span <- 1
-        }
-        x_nudge <- max(beta_span * 0.05, 0.06)
+        beta_breaks <- sort(unique(c(-x_cap, -x_cap / 2, -__VOLCANO_ABS_BETA_CUTOFF__, 0, __VOLCANO_ABS_BETA_CUTOFF__, x_cap / 2, x_cap)))
+        beta_breaks <- beta_breaks[is.finite(beta_breaks)]
+        hr_break_labels <- sprintf("%.2f", exp(beta_breaks))
 
-        add_label_layer <- function(plot_object, data_frame, label_colour, label_size, nudge_x_value, hjust_value) {
+        add_label_layer <- function(plot_object, data_frame, label_colour, label_fill, label_size) {
           if (nrow(data_frame) == 0) {
             return(plot_object)
           }
           plot_object +
-            geom_text_repel(
+            geom_label_repel(
               data = data_frame,
-              aes(x = beta, y = neg_log10_p, label = label),
+              aes(x = beta_plot, y = neg_log10_p, label = label),
               inherit.aes = FALSE,
               size = label_size,
               family = "__R_UI_FAMILY__",
-              fontface = "bold",
+              fontface = "italic",
               colour = label_colour,
-              direction = "y",
-              hjust = hjust_value,
-              nudge_x = nudge_x_value,
-              box.padding = 0.44,
-              point.padding = 0.18,
-              force = 5.5,
-              force_pull = 0.22,
+              fill = label_fill,
+              nudge_x = data_frame$nudge_x_plot,
+              nudge_y = data_frame$nudge_y,
+              box.padding = 0.22,
+              point.padding = 0.14,
+              force = 4.1,
+              force_pull = 1.15,
               max.overlaps = Inf,
               max.iter = 40000,
-              min.segment.length = Inf,
-              segment.color = NA,
+              min.segment.length = 0,
+              segment.color = "#98A2B3",
+              label.size = 0.22,
               seed = 42,
               show.legend = FALSE
             )
         }
 
-        p_volcano <- ggplot(volcano_data, aes(x = beta, y = neg_log10_p)) +
-          geom_hline(yintercept = -log10(0.05), linetype = "dashed", linewidth = 0.65, colour = "#7f8a95") +
-          geom_point(aes(colour = category), size = 2.6, alpha = 0.86) +
+        p_volcano <- ggplot(volcano_data, aes(x = beta_plot, y = neg_log10_p)) +
+          geom_vline(xintercept = c(asinh(-__VOLCANO_ABS_BETA_CUTOFF__), asinh(__VOLCANO_ABS_BETA_CUTOFF__)), linetype = "dashed", linewidth = 0.65, colour = "#98A2B3") +
+          geom_hline(yintercept = -log10(__VOLCANO_P_CUTOFF__), linetype = "dashed", linewidth = 0.65, colour = "#98A2B3") +
+          geom_point(aes(colour = category), size = 2.2, alpha = 0.82) +
           geom_point(
             data = top_hit_data,
             inherit.aes = FALSE,
-            aes(x = beta, y = neg_log10_p),
-            size = 3.8,
+            aes(x = beta_plot, y = neg_log10_p),
+            size = 3.5,
             shape = 21,
-            stroke = 0.7,
-            fill = "#c9991a",
-            colour = "#8d6812",
+            stroke = 0.6,
+            fill = "#e6dcc8",
+            colour = "#9d8969",
             alpha = 0.95,
             show.legend = FALSE
           ) +
           geom_point(
             data = highlight_point_data,
             inherit.aes = FALSE,
-            aes(x = beta, y = neg_log10_p),
-            size = 4.9,
+            aes(x = beta_plot, y = neg_log10_p),
+            size = 4.4,
             shape = 21,
-            stroke = 1.0,
-            fill = "#1a9a57",
-            colour = "#0d5d33",
+            stroke = 0.9,
+            fill = "#d7e6de",
+            colour = "#5d7f72",
             alpha = 1.0,
             show.legend = FALSE
           ) +
           scale_color_manual(
             values = c(
-              "P > 0.05" = "#bcc4c3",
-              "P <= 0.05 and beta < 0" = "#4f6fb3",
-              "P <= 0.05 and beta > 0" = "#c76345",
-              "Top hits" = "#c9991a",
-              "User selected" = "#1a9a57"
+              "NS" = "#C7CDD4",
+              "Negative" = "#8EA6C9",
+              "Positive" = "#D3A27F",
+              "Top hits" = "#9d8969",
+              "User selected" = "#5d7f72"
             )
           ) +
-          scale_x_continuous(expand = expansion(mult = c(0.17, 0.17))) +
-          scale_y_continuous(expand = expansion(mult = c(0.04, 0.13))) +
+          scale_x_continuous(
+            breaks = asinh(beta_breaks),
+            labels = hr_break_labels,
+            expand = expansion(mult = c(0.02, 0.03))
+          ) +
+          scale_y_continuous(expand = expansion(mult = c(0.04, 0.12))) +
           labs(
             title = plot_title,
-            x = "Beta",
+            x = "Scaled HR",
             y = expression(-log[10](P)),
             colour = NULL
           ) +
-          coord_cartesian(clip = "off") +
+          coord_cartesian(xlim = c(-x_limit, x_limit), clip = "off") +
           theme_minimal(base_size = 22, base_family = "__R_UI_FAMILY__") +
           theme(
             text = element_text(family = "__R_UI_FAMILY__"),
-            plot.title = element_text(size = 32, face = "bold", hjust = 0.5, colour = "#102033"),
+            plot.title = element_text(size = 32, face = "bold", hjust = 0.5, colour = "#102033", margin = margin(0, 0, 2, 0)),
             panel.grid.minor = element_blank(),
-            panel.grid.major = element_line(colour = "#e1e4e7", linewidth = 0.45),
+            panel.grid.major = element_line(colour = "#e6e9ee", linewidth = 0.42),
             axis.text = element_text(size = 20.5, colour = "#22303c"),
             axis.title = element_text(size = 24.5, colour = "#102033"),
             legend.position = "bottom",
@@ -586,14 +614,12 @@ def _render_mr_volcano_with_r(
             plot.margin = margin(16, 68, 18, 68)
           )
 
-        p_volcano <- add_label_layer(p_volcano, left_auto_label_data, "#ae7c10", 6.8, -x_nudge, 1)
-        p_volcano <- add_label_layer(p_volcano, right_auto_label_data, "#ae7c10", 6.8, x_nudge, 0)
-        p_volcano <- add_label_layer(p_volcano, left_highlight_label_data, "#127946", 7.3, -x_nudge * 1.08, 1)
-        p_volcano <- add_label_layer(p_volcano, right_highlight_label_data, "#127946", 7.3, x_nudge * 1.08, 0)
+        p_volcano <- add_label_layer(p_volcano, auto_label_data, "#364152", "#ffffff", 6.0)
+        p_volcano <- add_label_layer(p_volcano, highlight_label_data, "#2f5d50", "#eef5f1", 6.3)
 
         save_plot(p_volcano)
         """
-    ).replace("__R_UI_FAMILY__", R_UI_FAMILY)
+    ).replace("__R_UI_FAMILY__", R_UI_FAMILY).replace("__VOLCANO_P_CUTOFF__", f"{VOLCANO_P_CUTOFF:.2f}").replace("__VOLCANO_ABS_BETA_CUTOFF__", f"{VOLCANO_ABS_BETA_CUTOFF:.2f}").replace("__VOLCANO_X_CAP_QUANTILE__", f"{VOLCANO_X_CAP_QUANTILE:.3f}")
     return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title=title, subtitle=subtitle, prefix="scmr_volcano_")
 
 
@@ -643,12 +669,12 @@ def _render_mr_heatmap_with_r(
         heatmap_data$metric <- factor(heatmap_data$metric, levels = metric_levels)
         heatmap_data$gene_label <- factor(heatmap_data$gene_label, levels = rev(gene_levels))
         note_fill <- "#a8adb3"
-        note_title <- "Interpretive Caution"
-        note_text <- "Gray tiles warrant cautious interpretation."
+        note_title <- "Flagged Genes"
+        note_text <- "Gray tiles flag caution."
 
         p_heatmap <- ggplot(heatmap_data, aes(x = metric, y = gene_label)) +
           geom_tile(aes(fill = fill_color), colour = "#f3f1eb", linewidth = 0.75, width = 0.94, height = 0.92) +
-          geom_text(aes(label = display_label, colour = text_color), size = 5.3, family = "__R_UI_FAMILY__") +
+          geom_text(aes(label = display_label, colour = text_color), size = 7.0, family = "__R_UI_FAMILY__") +
           scale_fill_identity() +
           scale_color_identity() +
           labs(
@@ -656,20 +682,20 @@ def _render_mr_heatmap_with_r(
             x = NULL,
             y = NULL
           ) +
-          scale_y_discrete(expand = expansion(mult = c(0.04, 0.22))) +
+          scale_y_discrete(expand = expansion(mult = c(0.0, 0.10))) +
           theme_minimal(base_size = 22, base_family = "__R_UI_FAMILY__") +
           coord_cartesian(clip = "off") +
           theme(
             text = element_text(family = "__R_UI_FAMILY__"),
-            plot.title = element_text(size = 32, face = "bold", hjust = 0.5, colour = "#102033"),
+            plot.title = element_text(size = 32, face = "bold", hjust = 0.5, colour = "#102033", margin = margin(10, 0, -4, 0)),
             panel.grid = element_blank(),
             axis.text.x = element_text(size = 20, angle = 0, hjust = 0.5, colour = "#22303c", face = "plain"),
             axis.text.y = element_text(size = 20, colour = "#22303c", face = "plain"),
-            plot.margin = margin(18, 36, 26, 18)
+            plot.margin = margin(8, 36, 24, 18)
           ) +
-          annotate("rect", xmin = length(metric_levels) - 0.85, xmax = length(metric_levels) - 0.55, ymin = length(gene_levels) + 0.56, ymax = length(gene_levels) + 0.86, fill = note_fill, colour = "#737980", linewidth = 0.55) +
-          annotate("text", x = length(metric_levels) - 0.45, y = length(gene_levels) + 0.78, label = note_title, hjust = 0, vjust = 0.5, size = 4.8, family = "__R_UI_FAMILY__", fontface = "bold", colour = "#364152") +
-          annotate("text", x = length(metric_levels) - 0.45, y = length(gene_levels) + 0.56, label = note_text, hjust = 0, vjust = 0.5, size = 4.05, family = "__R_UI_FAMILY__", colour = "#4a5561")
+          annotate("rect", xmin = length(metric_levels) - 0.44, xmax = length(metric_levels) - 0.18, ymin = length(gene_levels) + 1.28, ymax = length(gene_levels) + 1.52, fill = note_fill, colour = "#737980", linewidth = 0.55) +
+          annotate("text", x = length(metric_levels) - 0.06, y = length(gene_levels) + 1.44, label = note_title, hjust = 0, vjust = 0.5, size = 4.45, family = "__R_UI_FAMILY__", fontface = "bold", colour = "#364152") +
+          annotate("text", x = length(metric_levels) - 0.06, y = length(gene_levels) + 1.30, label = note_text, hjust = 0, vjust = 0.5, size = 3.75, family = "__R_UI_FAMILY__", colour = "#4a5561")
 
         save_plot(p_heatmap)
         """
@@ -720,7 +746,7 @@ def _render_mr_volcano_png_with_pil(
     draw = ImageDraw.Draw(image)
     _draw_centered_text(draw, width // 2, 18, title, fill="#102033", size=44, bold=True)
     if selected.empty:
-        _draw_centered_text(draw, width // 2, max(120, height // 2 - 12), "No eligible beta and p-value pairs are available for the current volcano view.", fill="#64748b", size=28)
+        _draw_centered_text(draw, width // 2, max(120, height // 2 - 12), "No eligible MR effect-size rows are available for the current volcano view.", fill="#64748b", size=28)
         return _save_png(image)
 
     left = 150
@@ -729,29 +755,37 @@ def _render_mr_volcano_png_with_pil(
     bottom = height - 170
     beta_min = float(selected["_beta"].min())
     beta_max = float(selected["_beta"].max())
-    beta_span = max(beta_max - beta_min, 0.5)
-    x_min = beta_min - beta_span * 0.08
-    x_max = beta_max + beta_span * 0.08
+    abs_beta = np.abs(selected["_beta"].to_numpy(dtype=float))
+    x_cap = float(np.nanquantile(abs_beta, VOLCANO_X_CAP_QUANTILE)) if abs_beta.size else 0.0
+    if not np.isfinite(x_cap) or x_cap <= 0:
+        x_cap = float(np.nanmax(abs_beta)) if abs_beta.size else 0.0
+    x_cap = max(x_cap, VOLCANO_ABS_BETA_CUTOFF * 1.5, 0.2)
+    x_min = -np.arcsinh(x_cap)
+    x_max = np.arcsinh(x_cap)
     y_max = max(float(selected["_neg_log10_p"].max()) * 1.08, 1.6)
-    sig_y = _map_linear(-np.log10(0.05), 0.0, y_max, bottom, top)
-    _draw_dashed_line(draw, left, sig_y, right, sig_y, fill="#8b98a8")
+    sig_y = _map_linear(-np.log10(VOLCANO_P_CUTOFF), 0.0, y_max, bottom, top)
+    left_cut = _map_linear(-np.arcsinh(VOLCANO_ABS_BETA_CUTOFF), x_min, x_max, left, right)
+    right_cut = _map_linear(np.arcsinh(VOLCANO_ABS_BETA_CUTOFF), x_min, x_max, left, right)
+    _draw_dashed_line(draw, left, sig_y, right, sig_y, fill="#98A2B3")
+    _draw_dashed_line(draw, left_cut, top, left_cut, bottom, fill="#98A2B3")
+    _draw_dashed_line(draw, right_cut, top, right_cut, bottom, fill="#98A2B3")
     draw.line((left, bottom, right, bottom), fill="#b8c1cc", width=2)
     draw.line((left, top, left, bottom), fill="#b8c1cc", width=2)
-    _draw_volcano_x_ticks(draw, left, right, bottom, x_min, x_max)
-    _draw_volcano_y_ticks(draw, left, top, bottom, y_max)
+    _draw_volcano_asinh_x_ticks(draw, left, right, bottom, x_cap)
+    _draw_volcano_y_ticks(draw, left, top, bottom, 0.0, y_max)
 
     for _, row in selected.iterrows():
-        x = _map_linear(float(row["_beta"]), x_min, x_max, left, right)
+        x = _map_linear(float(np.arcsinh(float(row["_beta"]))), x_min, x_max, left, right)
         y = _map_linear(float(row["_neg_log10_p"]), 0.0, y_max, bottom, top)
-        color = _volcano_point_color(row.get("_volcano_category", "P > 0.05"))
-        category = row.get("_volcano_category", "P > 0.05")
+        color = _volcano_point_color(row.get("_volcano_category", "NS"))
+        category = row.get("_volcano_category", "NS")
         if category == "User selected":
             radius = 12
-            outline = "#0d5d33"
+            outline = "#5d7f72"
             width_px = 3
         elif category == "Top hits":
             radius = 10
-            outline = "#8d6812"
+            outline = "#9d8969"
             width_px = 2
         else:
             radius = 6
@@ -760,20 +794,21 @@ def _render_mr_volcano_png_with_pil(
         draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=color, outline=outline, width=width_px)
         label = str(row.get("_volcano_label", "")).strip()
         if label:
-            label_x = _map_linear(float(row["_volcano_label_x"]), x_min, x_max, left, right)
+            label_x = _map_linear(float(np.arcsinh(float(row["_volcano_label_x"]))), x_min, x_max, left, right)
             label_y = _map_linear(float(row["_volcano_label_y"]), 0.0, y_max, bottom, top)
+            draw.line((x, y, label_x, label_y), fill="#98A2B3", width=2)
             if row.get("_volcano_label_group") == "highlight":
-                text_fill = "#127946"
-                font_size = 44
+                text_fill = "#2f5d50"
+                font_size = 38
             else:
-                text_fill = "#ae7c10"
-                font_size = 40
+                text_fill = "#364152"
+                font_size = 34
             if float(row.get("_volcano_label_hjust", 0.0)) >= 1.0:
                 _draw_right_aligned_text(draw, label_x, label_y - 12, label, fill=text_fill, size=font_size, bold=True)
             else:
                 _draw_text(draw, (label_x, label_y - 12), label, fill=text_fill, size=font_size, bold=True)
 
-    _draw_centered_text(draw, (left + right) // 2, height - 112, "Beta", fill="#1a1a1a", size=36, bold=True)
+    _draw_centered_text(draw, (left + right) // 2, height - 112, "Scaled HR", fill="#1a1a1a", size=36, bold=True)
     _draw_text(draw, (24, top - 30), "-log10(P)", fill="#1a1a1a", size=36, bold=True)
     return _save_png(image)
 
@@ -787,7 +822,7 @@ def _render_mr_heatmap_png_with_pil(
 ) -> bytes:
     image = _new_canvas(width, height)
     draw = ImageDraw.Draw(image)
-    _draw_centered_text(draw, width // 2, 18, title, fill="#102033", size=42, bold=True)
+    _draw_centered_text(draw, width // 2, 72, title, fill="#102033", size=42, bold=True)
     if export.empty:
         _draw_centered_text(draw, width // 2, max(120, height // 2 - 12), "No ranked genes are available for the current heatmap view.", fill="#64748b", size=28)
         return _save_png(image)
@@ -797,13 +832,13 @@ def _render_mr_heatmap_png_with_pil(
     note_height = 18 if height >= 520 else 12
     compact_note = height < 520
     left = 210
-    top = 156 if height >= 520 else 144
+    top = 108 if height >= 520 else 108
     cell_w = max(150, (width - left - 40) // max(len(metrics), 1))
     cell_h = max(28, min(82, (height - top - note_height - 18) // max(len(genes), 1)))
 
     for col_idx, metric in enumerate(metrics):
         metric_size = 22 if compact_note else 28
-        _draw_centered_text(draw, left + col_idx * cell_w + cell_w // 2, top - 44, metric, fill="#364152", size=metric_size, bold=True)
+        _draw_centered_text(draw, left + col_idx * cell_w + cell_w // 2, top - 24, metric, fill="#364152", size=metric_size, bold=True)
 
     lookup = {
         (str(row["gene_label"]), str(row["metric"])): row
@@ -812,23 +847,25 @@ def _render_mr_heatmap_png_with_pil(
     for row_idx, gene in enumerate(genes):
         y0 = top + row_idx * cell_h
         gene_size = 20 if compact_note else 28
-        value_size = 18 if compact_note else 26
+        value_size = 24 if compact_note else 36
         _draw_text(draw, (28, y0 + cell_h // 3), gene, fill="#22303c", size=gene_size, bold=True)
         for col_idx, metric in enumerate(metrics):
             row = lookup[(gene, metric)]
             x0 = left + col_idx * cell_w
             draw.rounded_rectangle((x0, y0, x0 + cell_w - 10, y0 + cell_h - 10), radius=14, fill=row["fill_color"])
             _draw_text(draw, (x0 + 16, y0 + cell_h // 3), str(row["display_label"]), fill=row["text_color"], size=value_size, bold=True)
-    _draw_heatmap_note(draw, left=width - (250 if compact_note else 360), top=76 if compact_note else 82, width=220 if compact_note else 320, compact=compact_note)
+    body_right = left + len(metrics) * cell_w - 10
+    note_width = 246 if compact_note else 364
+    _draw_heatmap_note(draw, left=body_right - note_width, top=60 if compact_note else 62, width=note_width, compact=compact_note)
     return _save_png(image)
 
 
 def _draw_heatmap_note(draw: ImageDraw.ImageDraw, left: int, top: int, width: int, compact: bool = False) -> None:
-    box_height = 52 if compact else 68
+    box_height = 40 if compact else 42
     box_right = left + width
     draw.rounded_rectangle((left, top, box_right, top + box_height), radius=16, fill="#efede6", outline="#d6d0c4", width=2)
-    swatch_size = 20 if compact else 24
-    swatch_y = top + 15 if compact else top + 16
+    swatch_size = 15 if compact else 18
+    swatch_y = top + 12 if compact else top + 13
     draw.rounded_rectangle(
         (left + 18, swatch_y, left + 18 + swatch_size, swatch_y + swatch_size),
         radius=6,
@@ -836,10 +873,11 @@ def _draw_heatmap_note(draw: ImageDraw.ImageDraw, left: int, top: int, width: in
         outline="#737980",
         width=1,
     )
-    title_size = 16 if compact else 19
-    body_size = 12 if compact else 15
-    _draw_text(draw, (left + 52, top + 8), HEATMAP_NOTE_TITLE, fill="#364152", size=title_size, bold=True)
-    _draw_text(draw, (left + 52, top + 28), HEATMAP_NOTE_TEXT, fill="#4a5561", size=body_size)
+    text_left = left + 46 if compact else left + 54
+    title_size = 13 if compact else 18
+    body_size = 10 if compact else 13
+    _draw_text(draw, (text_left, top + 4), HEATMAP_NOTE_TITLE, fill="#364152", size=title_size, bold=True)
+    _draw_text(draw, (text_left, top + 23), HEATMAP_NOTE_TEXT, fill="#4a5561", size=body_size)
 
 
 def _prepare_ranked_gene_frame(frame: pd.DataFrame) -> pd.DataFrame:
@@ -902,12 +940,11 @@ def _forest_point_color(row: pd.Series) -> str:
     }.get(str(row.get("_forest_fdr_group", "")), "#607080")
 
 
-def _volcano_category(row: pd.Series, highlight_genes: set[str]) -> str:
-    if str(row["_gene_label"]).upper() in highlight_genes:
-        return "User selected"
-    if row["_pval"] > 0.05:
-        return "P > 0.05"
-    return "P <= 0.05 and beta < 0" if row["_beta"] < 0 else "P <= 0.05 and beta > 0"
+def _volcano_category(row: pd.Series) -> str:
+    is_significant = row["_pval"] <= VOLCANO_P_CUTOFF and abs(float(row["_beta"])) >= VOLCANO_ABS_BETA_CUTOFF
+    if not is_significant:
+        return "NS"
+    return "Negative" if row["_beta"] < 0 else "Positive"
 
 
 def _attach_volcano_labels(selected: pd.DataFrame, highlight_genes: set[str]) -> pd.DataFrame:
@@ -923,8 +960,8 @@ def _attach_volcano_labels(selected: pd.DataFrame, highlight_genes: set[str]) ->
     y_max = max(float(labeled["_neg_log10_p"].max()) * 1.08, 1.6)
     x_span = max(float(labeled["_beta"].max()) - float(labeled["_beta"].min()), 0.35)
 
-    auto_negative = labeled.loc[labeled["_beta"] < 0].sort_values(["_pval", "_gene_label"], kind="stable").head(5)
-    auto_positive = labeled.loc[labeled["_beta"] > 0].sort_values(["_pval", "_gene_label"], kind="stable").head(5)
+    auto_negative = labeled.loc[labeled["_volcano_base_category"] == "Negative"].sort_values(["_pval", "_gene_label"], kind="stable").head(VOLCANO_TOP_N)
+    auto_positive = labeled.loc[labeled["_volcano_base_category"] == "Positive"].sort_values(["_pval", "_gene_label"], kind="stable").head(VOLCANO_TOP_N)
     auto_index = set(auto_negative.index.tolist() + auto_positive.index.tolist())
 
     highlight_index = set(labeled.index[labeled["_gene_label"].str.upper().isin(highlight_genes)].tolist())
@@ -946,16 +983,21 @@ def _attach_volcano_labels(selected: pd.DataFrame, highlight_genes: set[str]) ->
         y_max=y_max,
     )
 
-    remaining_negative_highlights = [
+    remaining_highlights = [
         idx
-        for idx in labeled.loc[labeled["_beta"] < 0].sort_values(["_pval", "_gene_label"], kind="stable").index.tolist()
+        for idx in labeled.sort_values(["_pval", "_gene_label"], kind="stable").index.tolist()
         if idx in highlight_index and idx not in auto_index
     ]
-    remaining_positive_highlights = [
-        idx
-        for idx in labeled.loc[labeled["_beta"] >= 0].sort_values(["_pval", "_gene_label"], kind="stable").index.tolist()
-        if idx in highlight_index and idx not in auto_index
-    ]
+    remaining_negative_highlights = []
+    remaining_positive_highlights = []
+    for idx in remaining_highlights:
+        beta_value = float(labeled.at[idx, "_beta"])
+        if beta_value < 0:
+            remaining_negative_highlights.append(idx)
+        elif beta_value > 0:
+            remaining_positive_highlights.append(idx)
+        else:
+            remaining_positive_highlights.append(idx)
     existing_negative_labels = labeled.loc[(labeled["_beta"] < 0) & (labeled["_volcano_label"] != "")]
     existing_positive_labels = labeled.loc[(labeled["_beta"] >= 0) & (labeled["_volcano_label"] != "")]
     _assign_volcano_side_labels(
@@ -997,8 +1039,8 @@ def _assign_volcano_side_labels(
     valid_indices = [idx for idx in indices if idx in frame.index]
     if not valid_indices:
         return
-    base_x_offsets = [0.014, 0.018, 0.022, 0.016, 0.020]
-    base_y_offsets = [0.010, 0.022, 0.036, 0.052, 0.070]
+    base_x_offsets = [0.006, 0.008, 0.010, 0.007, 0.009]
+    base_y_offsets = [0.004, 0.010, 0.018, 0.028, 0.040]
     hjust = 1.0 if side == "left" else 0.0
     for offset, idx in enumerate(valid_indices):
         rank = start_rank + offset
@@ -1025,7 +1067,7 @@ def _spread_volcano_side_labels(frame: pd.DataFrame, side: str, y_max: float) ->
     if side_frame.empty:
         return
 
-    min_gap = max(y_max * 0.09, 0.62)
+    min_gap = max(y_max * 0.06, 0.40)
     upper = y_max * 0.97
     lower = y_max * 0.10
     previous_y = upper + min_gap
@@ -1039,11 +1081,11 @@ def _spread_volcano_side_labels(frame: pd.DataFrame, side: str, y_max: float) ->
 
 def _volcano_point_color(category: str) -> str:
     return {
-        "P > 0.05": "#bcc4c3",
-        "P <= 0.05 and beta < 0": "#4f6fb3",
-        "P <= 0.05 and beta > 0": "#c76345",
-        "Top hits": "#c9991a",
-        "User selected": "#1a9a57",
+        "NS": "#C7CDD4",
+        "Negative": "#8EA6C9",
+        "Positive": "#D3A27F",
+        "Top hits": "#9d8969",
+        "User selected": "#5d7f72",
     }.get(category, "#607080")
 
 
@@ -1386,15 +1428,43 @@ def _draw_volcano_y_ticks(
     axis_x: int,
     top: int,
     bottom: int,
-    y_max: float,
+    axis_min: float,
+    axis_max: float,
 ) -> None:
     tick_count = 5
+    axis_span = max(axis_max - axis_min, 0.1)
     for idx in range(tick_count):
         fraction = idx / max(tick_count - 1, 1)
-        value = y_max * fraction
+        value = axis_min + axis_span * fraction
         y = int(bottom - (bottom - top) * fraction)
         draw.line((axis_x - 6, y, axis_x + 6, y), fill="#8b98a8", width=1)
-        _draw_right_aligned_text(draw, axis_x - 12, y - 14, f"{value:.1f}", fill="#425466", size=22)
+        _draw_right_aligned_text(draw, axis_x - 12, y - 14, f"{value:.2f}", fill="#425466", size=22)
+
+
+def _draw_volcano_asinh_x_ticks(
+    draw: ImageDraw.ImageDraw,
+    left: int,
+    right: int,
+    baseline_y: int,
+    axis_cap: float,
+) -> None:
+    breaks = sorted(
+        {
+            -axis_cap,
+            -axis_cap / 2,
+            -VOLCANO_ABS_BETA_CUTOFF,
+            0.0,
+            VOLCANO_ABS_BETA_CUTOFF,
+            axis_cap / 2,
+            axis_cap,
+        }
+    )
+    x_min = -float(np.arcsinh(axis_cap))
+    x_max = float(np.arcsinh(axis_cap))
+    for value in breaks:
+        x = int(_map_linear(float(np.arcsinh(value)), x_min, x_max, left, right))
+        draw.line((x, baseline_y - 6, x, baseline_y + 6), fill="#8b98a8", width=1)
+        _draw_centered_text(draw, x, baseline_y + 14, f"{np.exp(value):.2f}", fill="#425466", size=22)
 
 
 def _draw_forest_grid(

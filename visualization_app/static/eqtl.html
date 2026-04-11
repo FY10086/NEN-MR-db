@@ -34,7 +34,7 @@
                     <a class="portal-nav-link" href="/static/trait-mr.html">Bidirectional MR</a>
                     <a class="portal-nav-link" href="/static/about.html">About me</a>
                 </nav>
-                <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Night Mode</button>
+                <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Dark</button>
             </div>
         </div>
     </header>
@@ -225,7 +225,7 @@
                         </div>
                     </div>
                     <p class="workspace-copy figure-intro-copy">
-                        Double-click any figure to enlarge it. Each card provides both PNG and PDF downloads. The forest plot and heatmap share the same default 12-gene view, while the volcano plot highlights all filtered genes and can accent selected targets.
+                        Double-click any figure to enlarge it. Each card provides both PNG and PDF downloads. The forest plot and heatmap share the same default 12-gene view, while the volcano plot shows scaled HR against significance and can accent selected targets.
                     </p>
                 </article>
 
@@ -243,12 +243,12 @@
                         </div>
                         <div class="media-frame is-loading" data-media-frame>
                             <div class="media-loader"><span></span></div>
-                            <img id="mr-volcano-image" alt="MR volcano plot with beta on the x-axis and minus log10 p-value on the y-axis">
+                            <img id="mr-volcano-image" alt="MR volcano plot with scaled HR on the x-axis and minus log10 p-value on the y-axis">
                         </div>
                         <div class="figure-controls">
                             <div class="figure-controls-copy">
                                 <p class="forest-note">
-                                    Highlight genes from the current MR table with a dedicated accent color. The underlying volcano plot still shows every filtered gene.
+                                    Highlight genes from the current MR table with a dedicated accent color. The volcano plot keeps every filtered gene and labels the top significant positive and negative genes.
                                 </p>
                                 <p class="forest-example">Example: TP53, EGFR, RET</p>
                             </div>

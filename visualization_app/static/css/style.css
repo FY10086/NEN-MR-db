@@ -1837,33 +1837,40 @@ body[data-lightbox-open="true"] {
 
 /* Paper-first database theme override */
 :root[data-theme="light"] {
-    --paper: #ebf1eb;
-    --paper-strong: #fafcf8;
+    --paper: #e9efea;
+    --paper-strong: #fbfcf8;
     --ink: #16211d;
-    --ink-soft: #455851;
-    --frame: #d9e3da;
-    --frame-soft: #e8eee7;
-    --panel: rgba(248, 250, 246, 0.94);
-    --panel-strong: rgba(255, 255, 252, 0.98);
-    --panel-muted: rgba(240, 245, 239, 0.92);
-    --line: rgba(52, 75, 67, 0.12);
-    --line-strong: rgba(52, 75, 67, 0.2);
+    --ink-soft: #3d4e48;
+    --frame: #d7e1d8;
+    --frame-soft: #e9efe7;
+    --panel: rgba(251, 252, 248, 0.96);
+    --panel-strong: rgba(255, 255, 252, 0.99);
+    --panel-muted: rgba(243, 247, 241, 0.94);
+    --line: rgba(45, 63, 56, 0.12);
+    --line-strong: rgba(45, 63, 56, 0.2);
     --line-dark: rgba(33, 46, 41, 0.12);
-    --text: #26332f;
-    --text-strong: #17231f;
-    --text-muted: #62736c;
-    --text-dark: #17231f;
-    --accent: #6d9382;
-    --accent-strong: #84a798;
-    --accent-deep: #47695b;
-    --accent-soft: rgba(109, 147, 130, 0.12);
-    --teal: #5c8071;
-    --teal-soft: rgba(92, 128, 113, 0.12);
-    --lime: #dce8dd;
-    --signal: #bd8a70;
-    --signal-soft: rgba(189, 138, 112, 0.12);
-    --shadow: 0 14px 30px rgba(34, 50, 45, 0.08);
-    --shadow-strong: 0 20px 40px rgba(34, 50, 45, 0.1);
+    --text: #23302c;
+    --text-strong: #13201c;
+    --text-muted: #54655e;
+    --text-dark: #13201c;
+    --text-soft: #6a7a73;
+    --text-meta: #7c8b85;
+    --surface-raised: rgba(255, 255, 252, 0.99);
+    --surface-panel: rgba(249, 251, 246, 0.97);
+    --surface-muted: rgba(242, 246, 239, 0.94);
+    --surface-focus: rgba(236, 243, 236, 0.98);
+    --surface-active: rgba(225, 235, 227, 0.98);
+    --accent: #6e9181;
+    --accent-strong: #86a799;
+    --accent-deep: #4a685d;
+    --accent-soft: rgba(110, 145, 129, 0.12);
+    --teal: #58786b;
+    --teal-soft: rgba(88, 120, 107, 0.12);
+    --lime: #dae6dc;
+    --signal: #b98669;
+    --signal-soft: rgba(185, 134, 105, 0.11);
+    --shadow: 0 14px 28px rgba(29, 42, 37, 0.08);
+    --shadow-strong: 0 20px 38px rgba(29, 42, 37, 0.11);
 }
 
 html[data-theme="light"] {
@@ -1873,9 +1880,9 @@ html[data-theme="light"] {
 html[data-theme="light"] body {
     color: var(--text);
     background:
-        radial-gradient(circle at 12% 12%, rgba(132, 167, 152, 0.12), transparent 22%),
-        radial-gradient(circle at 88% 10%, rgba(189, 138, 112, 0.09), transparent 24%),
-        linear-gradient(180deg, #f7f8f3 0%, #eef2ec 52%, #e7ede7 100%);
+        radial-gradient(circle at 14% 12%, rgba(134, 167, 152, 0.05), transparent 20%),
+        radial-gradient(circle at 88% 10%, rgba(185, 134, 105, 0.035), transparent 22%),
+        linear-gradient(180deg, #f8faf5 0%, #eff3ed 48%, #e8ede5 100%);
 }
 
 html[data-theme="light"] body::before {
@@ -1887,51 +1894,47 @@ html[data-theme="light"] body::before {
 
 html[data-theme="light"] body[data-view="results"] {
     background:
-        radial-gradient(circle at 12% 12%, rgba(132, 167, 152, 0.1), transparent 22%),
-        radial-gradient(circle at 86% 12%, rgba(189, 138, 112, 0.08), transparent 24%),
-        linear-gradient(180deg, #f7f8f3 0%, #edf1eb 52%, #e5ece5 100%);
+        radial-gradient(circle at 14% 12%, rgba(134, 167, 152, 0.045), transparent 20%),
+        radial-gradient(circle at 86% 12%, rgba(185, 134, 105, 0.035), transparent 22%),
+        linear-gradient(180deg, #f8faf5 0%, #eef2ec 50%, #e6ece4 100%);
 }
 
 html[data-theme="light"] body[data-view="gene"] {
     background:
-        radial-gradient(circle at 14% 14%, rgba(207, 220, 211, 0.2), transparent 24%),
-        radial-gradient(circle at 86% 12%, rgba(132, 167, 152, 0.11), transparent 24%),
-        linear-gradient(180deg, #f8f8f4 0%, #eef2ec 54%, #e7ede7 100%);
+        radial-gradient(circle at 16% 14%, rgba(207, 220, 211, 0.11), transparent 22%),
+        radial-gradient(circle at 86% 12%, rgba(134, 167, 152, 0.045), transparent 22%),
+        linear-gradient(180deg, #f9faf6 0%, #eef2ec 52%, #e7ede5 100%);
 }
 
 html[data-theme="light"] img {
-    background:
-        linear-gradient(145deg, rgba(255, 255, 255, 0.9), rgba(247, 250, 246, 0.9)),
-        linear-gradient(180deg, rgba(132, 167, 152, 0.06), rgba(109, 147, 130, 0.03));
+    background: rgba(249, 251, 246, 0.94);
     border-color: rgba(52, 75, 67, 0.08);
 }
 
 html[data-theme="light"] .ambient {
-    opacity: 0.11;
-    filter: blur(22px);
+    opacity: 0.055;
+    filter: blur(20px);
 }
 
 html[data-theme="light"] .ambient-a {
-    background: radial-gradient(circle, rgba(132, 167, 152, 0.28), transparent 70%);
+    background: radial-gradient(circle, rgba(132, 167, 152, 0.16), transparent 68%);
 }
 
 html[data-theme="light"] .ambient-b {
-    background: radial-gradient(circle, rgba(189, 138, 112, 0.18), transparent 72%);
+    background: radial-gradient(circle, rgba(189, 138, 112, 0.1), transparent 70%);
 }
 
 html[data-theme="light"] .ambient-c {
-    background: radial-gradient(circle, rgba(220, 230, 220, 0.5), transparent 72%);
+    background: radial-gradient(circle, rgba(220, 230, 220, 0.18), transparent 72%);
 }
 
 html[data-theme="light"] .grain-layer {
-    opacity: 0.05;
+    opacity: 0.02;
 }
 
 html[data-theme="light"] .brand-block,
 html[data-theme="light"] .sidebar-panel {
-    background:
-        linear-gradient(180deg, rgba(250, 251, 247, 0.97), rgba(242, 246, 241, 0.95)),
-        linear-gradient(145deg, rgba(132, 167, 152, 0.08), transparent);
+    background: linear-gradient(180deg, rgba(248, 250, 245, 0.98), rgba(241, 245, 239, 0.96));
     border-color: var(--line);
     box-shadow: var(--shadow);
 }
@@ -1939,9 +1942,7 @@ html[data-theme="light"] .sidebar-panel {
 html[data-theme="light"] .section-card,
 html[data-theme="light"] .hero-board,
 html[data-theme="light"] .ribbon-card {
-    background:
-        linear-gradient(180deg, rgba(255, 255, 252, 0.98), rgba(246, 248, 243, 0.96)),
-        linear-gradient(135deg, rgba(255, 255, 255, 0.7), transparent);
+    background: linear-gradient(180deg, rgba(252, 253, 249, 0.99), rgba(246, 248, 242, 0.97));
     border-color: var(--line);
     box-shadow: var(--shadow);
 }
@@ -1951,7 +1952,7 @@ html[data-theme="light"] .sidebar-panel::after,
 html[data-theme="light"] .section-card::after,
 html[data-theme="light"] .hero-board::after,
 html[data-theme="light"] .ribbon-card::after {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.5), transparent 42%);
+    background: none;
 }
 
 html[data-theme="light"] .portal-site-header {
@@ -2000,7 +2001,7 @@ html[data-theme="light"] .theme-toggle:focus-visible {
 }
 
 html[data-theme="light"] .view-rail {
-    background: rgba(255, 255, 255, 0.68);
+    background: rgba(250, 252, 248, 0.84);
     border-color: rgba(52, 75, 67, 0.1);
 }
 
@@ -2020,7 +2021,7 @@ html[data-theme="light"] .meta-chip,
 html[data-theme="light"] .meta-pill,
 html[data-theme="light"] .dataset-organ {
     border-color: rgba(52, 75, 67, 0.14);
-    background: rgba(247, 250, 246, 0.88);
+    background: rgba(247, 250, 246, 0.92);
     color: var(--text);
 }
 
@@ -2054,13 +2055,13 @@ html[data-theme="light"] .method-option,
 html[data-theme="light"] .snapshot-card,
 html[data-theme="light"] .dataset-card {
     border-color: rgba(52, 75, 67, 0.1);
-    background: rgba(255, 255, 255, 0.74);
+    background: linear-gradient(180deg, rgba(249, 251, 246, 0.98), rgba(244, 247, 241, 0.96));
 }
 
 html[data-theme="light"] .method-option:hover,
 html[data-theme="light"] .dataset-card:hover {
-    border-color: rgba(109, 147, 130, 0.26);
-    box-shadow: 0 10px 22px rgba(34, 50, 45, 0.07);
+    border-color: rgba(110, 145, 129, 0.28);
+    box-shadow: 0 12px 24px rgba(29, 42, 37, 0.08);
 }
 
 html[data-theme="light"] .primary-btn {
@@ -2088,18 +2089,16 @@ html[data-theme="light"] .forest-example {
 
 html[data-theme="light"] .portal-copy-card {
     background:
-        linear-gradient(180deg, rgba(252, 250, 245, 0.98), rgba(247, 248, 243, 0.96)),
-        linear-gradient(145deg, rgba(189, 138, 112, 0.08), rgba(132, 167, 152, 0.05));
-    border-color: rgba(109, 147, 130, 0.12);
+        linear-gradient(180deg, rgba(251, 249, 244, 0.98), rgba(245, 247, 241, 0.97)),
+        linear-gradient(145deg, rgba(185, 134, 105, 0.045), rgba(134, 167, 152, 0.025));
+    border-color: rgba(110, 145, 129, 0.12);
 }
 
 html[data-theme="light"] .portal-module-card-primary,
 html[data-theme="light"] .hero-board-primary {
-    background:
-        linear-gradient(135deg, rgba(248, 249, 243, 0.99), rgba(224, 233, 224, 0.96)),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.55), transparent);
+    background: linear-gradient(180deg, rgba(235, 243, 235, 0.99), rgba(223, 234, 224, 0.98));
     color: var(--text-dark);
-    border-color: rgba(71, 105, 91, 0.16);
+    border-color: rgba(74, 104, 93, 0.22);
     box-shadow: var(--shadow-strong);
 }
 
@@ -2107,27 +2106,25 @@ html[data-theme="light"] .portal-module-card-primary .eyebrow,
 html[data-theme="light"] .portal-module-card-primary .workspace-copy,
 html[data-theme="light"] .hero-board-primary .metric-label,
 html[data-theme="light"] .hero-board-primary p {
-    color: rgba(42, 58, 52, 0.78);
+    color: var(--text-soft);
 }
 
 html[data-theme="light"] .portal-module-card-primary:hover {
-    background:
-        linear-gradient(135deg, rgba(241, 246, 239, 1), rgba(214, 226, 216, 0.98)),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.45), transparent);
-    border-color: rgba(71, 105, 91, 0.26);
+    background: linear-gradient(180deg, rgba(231, 240, 232, 1), rgba(216, 228, 217, 0.99));
+    border-color: rgba(74, 104, 93, 0.28);
     box-shadow:
-        0 22px 36px rgba(34, 50, 45, 0.08),
+        0 18px 32px rgba(29, 42, 37, 0.09),
         inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 html[data-theme="light"] .catalog-note {
-    color: #5c6d66;
+    color: var(--text-soft);
 }
 
 html[data-theme="light"] .dataset-card[class*="organ-"] {
-    background: linear-gradient(180deg, rgba(var(--dataset-accent-rgb), 0.07), rgba(255, 255, 255, 0.9));
+    background: linear-gradient(180deg, rgba(var(--dataset-accent-rgb), 0.045), rgba(248, 250, 246, 0.98));
     border-color: rgba(var(--dataset-accent-rgb), 0.18);
-    border-left-color: rgba(var(--dataset-accent-rgb), 0.42);
+    border-left-color: rgba(var(--dataset-accent-rgb), 0.34);
 }
 
 html[data-theme="light"] .dataset-card.active,
@@ -2145,12 +2142,11 @@ html[data-theme="light"] .dataset-card.active.organ-bladder,
 html[data-theme="light"] .dataset-card.active.organ-kidney,
 html[data-theme="light"] .dataset-card.active.organ-other {
     border-color: rgba(var(--dataset-accent-rgb), 0.34);
-    border-left-color: rgba(var(--dataset-accent-rgb), 0.74);
+    border-left-color: rgba(var(--dataset-accent-rgb), 0.66);
     background:
-        linear-gradient(180deg, rgba(var(--dataset-accent-rgb), 0.14), rgba(255, 255, 255, 0.96)),
-        linear-gradient(135deg, rgba(var(--dataset-accent-rgb), 0.08), rgba(255, 255, 255, 0.86));
+        linear-gradient(180deg, rgba(var(--dataset-accent-rgb), 0.14), rgba(241, 246, 240, 0.99));
     box-shadow:
-        0 18px 30px rgba(34, 50, 45, 0.08),
+        0 16px 28px rgba(29, 42, 37, 0.08),
         0 0 0 1px rgba(var(--dataset-accent-rgb), 0.12);
 }
 
@@ -2164,9 +2160,9 @@ html[data-theme="light"] .dataset-chip,
 html[data-theme="light"] .dataset-card.active .dataset-chip,
 html[data-theme="light"] .dataset-organ,
 html[data-theme="light"] .dataset-footer .meta-chip.is-idle {
-    background: rgba(255, 255, 255, 0.78);
+    background: rgba(255, 255, 255, 0.84);
     border-color: rgba(52, 75, 67, 0.12);
-    color: #5f6f69;
+    color: var(--text-soft);
 }
 
 html[data-theme="light"] .dataset-footer .meta-chip.is-selected {
@@ -2191,20 +2187,17 @@ html[data-theme="light"] .dataset-sc-badge.sc-unavailable {
 }
 
 html[data-theme="light"] .ribbon-card {
-    background:
-        linear-gradient(180deg, rgba(255, 255, 252, 0.98), rgba(245, 248, 242, 0.96)),
-        linear-gradient(135deg, rgba(132, 167, 152, 0.05), transparent);
+    background: linear-gradient(180deg, rgba(252, 253, 249, 0.99), rgba(245, 248, 242, 0.97));
 }
 
 html[data-theme="light"] .table-wrap,
 html[data-theme="light"] .media-frame {
     border-color: rgba(52, 75, 67, 0.1);
-    background:
-        linear-gradient(180deg, rgba(255, 255, 252, 0.98), rgba(245, 248, 242, 0.96));
+    background: linear-gradient(180deg, rgba(252, 253, 249, 0.99), rgba(245, 248, 242, 0.97));
 }
 
 html[data-theme="light"] thead {
-    background: rgba(233, 239, 232, 0.9);
+    background: rgba(235, 241, 233, 0.94);
 }
 
 html[data-theme="light"] th,
@@ -2214,6 +2207,39 @@ html[data-theme="light"] td {
 
 html[data-theme="light"] tbody tr:hover {
     background: rgba(109, 147, 130, 0.08);
+}
+
+html[data-theme="light"] .panel-lead p,
+html[data-theme="light"] .sidebar-copy,
+html[data-theme="light"] .workspace-copy,
+html[data-theme="light"] .dataset-meta,
+html[data-theme="light"] .hero-board p,
+html[data-theme="light"] .gene-note-card p {
+    color: var(--text-soft);
+}
+
+html[data-theme="light"] .empty-state,
+html[data-theme="light"] .forest-note {
+    color: var(--text-soft);
+}
+
+html[data-theme="light"] .dataset-id,
+html[data-theme="light"] .dataset-chip,
+html[data-theme="light"] .dataset-footer .meta-chip.is-idle,
+html[data-theme="light"] .metric-label,
+html[data-theme="light"] .snapshot-label,
+html[data-theme="light"] .control-block span,
+html[data-theme="light"] .eyebrow {
+    color: var(--text-meta);
+}
+
+html[data-theme="light"] .dataset-name,
+html[data-theme="light"] .card-head h3,
+html[data-theme="light"] .panel-lead h2,
+html[data-theme="light"] .workspace-hero h2,
+html[data-theme="light"] .portal-copy-block h2,
+html[data-theme="light"] .portal-module-card h3 {
+    color: var(--text-strong);
 }
 
 html[data-theme="light"] .empty-state {
