@@ -1800,12 +1800,43 @@ body[data-lightbox-open="true"] {
     border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-/* Paper-first database theme override */
-html {
-    color-scheme: light;
+/* Theme switcher */
+.portal-header-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
 }
 
-:root {
+.theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(214, 232, 225, 0.18);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+    cursor: pointer;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.theme-toggle:hover {
+    border-color: rgba(129, 197, 191, 0.34);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.theme-toggle:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px rgba(129, 197, 191, 0.12);
+}
+
+/* Paper-first database theme override */
+:root[data-theme="light"] {
     --paper: #ebf1eb;
     --paper-strong: #fafcf8;
     --ink: #16211d;
@@ -1835,7 +1866,11 @@ html {
     --shadow-strong: 0 20px 40px rgba(34, 50, 45, 0.1);
 }
 
-body {
+html[data-theme="light"] {
+    color-scheme: light;
+}
+
+html[data-theme="light"] body {
     color: var(--text);
     background:
         radial-gradient(circle at 12% 12%, rgba(132, 167, 152, 0.12), transparent 22%),
@@ -1843,57 +1878,57 @@ body {
         linear-gradient(180deg, #f7f8f3 0%, #eef2ec 52%, #e7ede7 100%);
 }
 
-body::before {
+html[data-theme="light"] body::before {
     background:
         linear-gradient(rgba(23, 35, 31, 0.025) 1px, transparent 1px),
         linear-gradient(90deg, rgba(23, 35, 31, 0.022) 1px, transparent 1px);
     mask-image: radial-gradient(circle at center, black 38%, transparent 100%);
 }
 
-body[data-view="results"] {
+html[data-theme="light"] body[data-view="results"] {
     background:
         radial-gradient(circle at 12% 12%, rgba(132, 167, 152, 0.1), transparent 22%),
         radial-gradient(circle at 86% 12%, rgba(189, 138, 112, 0.08), transparent 24%),
         linear-gradient(180deg, #f7f8f3 0%, #edf1eb 52%, #e5ece5 100%);
 }
 
-body[data-view="gene"] {
+html[data-theme="light"] body[data-view="gene"] {
     background:
         radial-gradient(circle at 14% 14%, rgba(207, 220, 211, 0.2), transparent 24%),
         radial-gradient(circle at 86% 12%, rgba(132, 167, 152, 0.11), transparent 24%),
         linear-gradient(180deg, #f8f8f4 0%, #eef2ec 54%, #e7ede7 100%);
 }
 
-img {
+html[data-theme="light"] img {
     background:
         linear-gradient(145deg, rgba(255, 255, 255, 0.9), rgba(247, 250, 246, 0.9)),
         linear-gradient(180deg, rgba(132, 167, 152, 0.06), rgba(109, 147, 130, 0.03));
     border-color: rgba(52, 75, 67, 0.08);
 }
 
-.ambient {
+html[data-theme="light"] .ambient {
     opacity: 0.11;
     filter: blur(22px);
 }
 
-.ambient-a {
+html[data-theme="light"] .ambient-a {
     background: radial-gradient(circle, rgba(132, 167, 152, 0.28), transparent 70%);
 }
 
-.ambient-b {
+html[data-theme="light"] .ambient-b {
     background: radial-gradient(circle, rgba(189, 138, 112, 0.18), transparent 72%);
 }
 
-.ambient-c {
+html[data-theme="light"] .ambient-c {
     background: radial-gradient(circle, rgba(220, 230, 220, 0.5), transparent 72%);
 }
 
-.grain-layer {
+html[data-theme="light"] .grain-layer {
     opacity: 0.05;
 }
 
-.brand-block,
-.sidebar-panel {
+html[data-theme="light"] .brand-block,
+html[data-theme="light"] .sidebar-panel {
     background:
         linear-gradient(180deg, rgba(250, 251, 247, 0.97), rgba(242, 246, 241, 0.95)),
         linear-gradient(145deg, rgba(132, 167, 152, 0.08), transparent);
@@ -1901,9 +1936,9 @@ img {
     box-shadow: var(--shadow);
 }
 
-.section-card,
-.hero-board,
-.ribbon-card {
+html[data-theme="light"] .section-card,
+html[data-theme="light"] .hero-board,
+html[data-theme="light"] .ribbon-card {
     background:
         linear-gradient(180deg, rgba(255, 255, 252, 0.98), rgba(246, 248, 243, 0.96)),
         linear-gradient(135deg, rgba(255, 255, 255, 0.7), transparent);
@@ -1911,139 +1946,155 @@ img {
     box-shadow: var(--shadow);
 }
 
-.brand-block::after,
-.sidebar-panel::after,
-.section-card::after,
-.hero-board::after,
-.ribbon-card::after {
+html[data-theme="light"] .brand-block::after,
+html[data-theme="light"] .sidebar-panel::after,
+html[data-theme="light"] .section-card::after,
+html[data-theme="light"] .hero-board::after,
+html[data-theme="light"] .ribbon-card::after {
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.5), transparent 42%);
 }
 
-.portal-site-header {
+html[data-theme="light"] .portal-site-header {
     background: rgba(249, 250, 246, 0.92);
     border-bottom: 1px solid rgba(52, 75, 67, 0.12);
     box-shadow: 0 8px 22px rgba(34, 50, 45, 0.06);
     backdrop-filter: blur(14px);
 }
 
-.portal-brand {
+html[data-theme="light"] .portal-brand {
     color: var(--text-strong);
 }
 
-.portal-brand:hover {
+html[data-theme="light"] .portal-brand:hover {
     color: var(--accent-deep);
 }
 
-.portal-nav-link {
+html[data-theme="light"] .portal-nav-link {
     color: rgba(23, 35, 31, 0.68);
 }
 
-.portal-nav-link:hover {
+html[data-theme="light"] .portal-nav-link:hover {
     color: var(--accent-deep);
     border-bottom-color: rgba(109, 147, 130, 0.48);
 }
 
-.portal-nav-link.is-active {
+html[data-theme="light"] .portal-nav-link.is-active {
     color: var(--accent-deep);
     border-bottom-color: var(--accent);
 }
 
-.view-rail {
+html[data-theme="light"] .theme-toggle {
+    border-color: rgba(52, 75, 67, 0.14);
+    background: rgba(255, 255, 255, 0.78);
+    color: var(--text);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+html[data-theme="light"] .theme-toggle:hover {
+    border-color: rgba(109, 147, 130, 0.28);
+    background: rgba(247, 250, 246, 0.98);
+}
+
+html[data-theme="light"] .theme-toggle:focus-visible {
+    box-shadow: 0 0 0 4px rgba(109, 147, 130, 0.12);
+}
+
+html[data-theme="light"] .view-rail {
     background: rgba(255, 255, 255, 0.68);
     border-color: rgba(52, 75, 67, 0.1);
 }
 
-.rail-chip {
+html[data-theme="light"] .rail-chip {
     color: var(--text-muted);
 }
 
-.rail-chip.active {
+html[data-theme="light"] .rail-chip.active {
     color: #f8fbf8;
     background: linear-gradient(135deg, var(--accent), var(--accent-deep));
     box-shadow: inset 0 -1px 0 rgba(12, 18, 15, 0.12);
 }
 
-.brand-pill,
-.status-pill,
-.meta-chip,
-.meta-pill,
-.dataset-organ {
+html[data-theme="light"] .brand-pill,
+html[data-theme="light"] .status-pill,
+html[data-theme="light"] .meta-chip,
+html[data-theme="light"] .meta-pill,
+html[data-theme="light"] .dataset-organ {
     border-color: rgba(52, 75, 67, 0.14);
     background: rgba(247, 250, 246, 0.88);
     color: var(--text);
 }
 
-.status-pill.busy {
+html[data-theme="light"] .status-pill.busy {
     background: rgba(132, 167, 152, 0.14);
     border-color: rgba(109, 147, 130, 0.24);
     box-shadow: 0 0 0 1px rgba(109, 147, 130, 0.08) inset;
 }
 
-select,
-input[type="number"],
-input[type="text"] {
+html[data-theme="light"] select,
+html[data-theme="light"] input[type="number"],
+html[data-theme="light"] input[type="text"] {
     border-color: rgba(52, 75, 67, 0.14);
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(247, 249, 245, 0.98));
     color: var(--text-strong);
 }
 
-select:focus,
-input[type="number"]:focus,
-input[type="text"]:focus {
+html[data-theme="light"] select:focus,
+html[data-theme="light"] input[type="number"]:focus,
+html[data-theme="light"] input[type="text"]:focus {
     border-color: rgba(109, 147, 130, 0.5);
     box-shadow: 0 0 0 4px rgba(109, 147, 130, 0.12);
 }
 
-option {
+html[data-theme="light"] option {
     color: var(--text-strong);
     background: #fbfcf9;
 }
 
-.method-option,
-.snapshot-card,
-.dataset-card {
+html[data-theme="light"] .method-option,
+html[data-theme="light"] .snapshot-card,
+html[data-theme="light"] .dataset-card {
     border-color: rgba(52, 75, 67, 0.1);
     background: rgba(255, 255, 255, 0.74);
 }
 
-.method-option:hover,
-.dataset-card:hover {
+html[data-theme="light"] .method-option:hover,
+html[data-theme="light"] .dataset-card:hover {
     border-color: rgba(109, 147, 130, 0.26);
     box-shadow: 0 10px 22px rgba(34, 50, 45, 0.07);
 }
 
-.primary-btn {
+html[data-theme="light"] .primary-btn {
     color: #f8fbf8;
     background: linear-gradient(135deg, #7c9c8f, #47695b);
     box-shadow: 0 10px 20px rgba(71, 105, 91, 0.16);
 }
 
-.ghost-btn {
+html[data-theme="light"] .ghost-btn {
     color: var(--text);
     background: rgba(255, 255, 255, 0.7);
     border: 1px solid rgba(52, 75, 67, 0.12);
 }
 
-.ghost-btn:hover {
+html[data-theme="light"] .ghost-btn:hover {
     border-color: rgba(109, 147, 130, 0.24);
     background: rgba(247, 250, 246, 0.94);
 }
 
-.inline-link,
-.gene-link,
-.forest-example {
+html[data-theme="light"] .inline-link,
+html[data-theme="light"] .gene-link,
+html[data-theme="light"] .forest-example {
     color: var(--accent-deep);
 }
 
-.portal-copy-card {
+html[data-theme="light"] .portal-copy-card {
     background:
         linear-gradient(180deg, rgba(252, 250, 245, 0.98), rgba(247, 248, 243, 0.96)),
         linear-gradient(145deg, rgba(189, 138, 112, 0.08), rgba(132, 167, 152, 0.05));
     border-color: rgba(109, 147, 130, 0.12);
 }
 
-.portal-module-card-primary,
-.hero-board-primary {
+html[data-theme="light"] .portal-module-card-primary,
+html[data-theme="light"] .hero-board-primary {
     background:
         linear-gradient(135deg, rgba(248, 249, 243, 0.99), rgba(224, 233, 224, 0.96)),
         linear-gradient(180deg, rgba(255, 255, 255, 0.55), transparent);
@@ -2052,14 +2103,14 @@ option {
     box-shadow: var(--shadow-strong);
 }
 
-.portal-module-card-primary .eyebrow,
-.portal-module-card-primary .workspace-copy,
-.hero-board-primary .metric-label,
-.hero-board-primary p {
+html[data-theme="light"] .portal-module-card-primary .eyebrow,
+html[data-theme="light"] .portal-module-card-primary .workspace-copy,
+html[data-theme="light"] .hero-board-primary .metric-label,
+html[data-theme="light"] .hero-board-primary p {
     color: rgba(42, 58, 52, 0.78);
 }
 
-.portal-module-card-primary:hover {
+html[data-theme="light"] .portal-module-card-primary:hover {
     background:
         linear-gradient(135deg, rgba(241, 246, 239, 1), rgba(214, 226, 216, 0.98)),
         linear-gradient(180deg, rgba(255, 255, 255, 0.45), transparent);
@@ -2069,30 +2120,30 @@ option {
         inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-.catalog-note {
+html[data-theme="light"] .catalog-note {
     color: #5c6d66;
 }
 
-.dataset-card[class*="organ-"] {
+html[data-theme="light"] .dataset-card[class*="organ-"] {
     background: linear-gradient(180deg, rgba(var(--dataset-accent-rgb), 0.07), rgba(255, 255, 255, 0.9));
     border-color: rgba(var(--dataset-accent-rgb), 0.18);
     border-left-color: rgba(var(--dataset-accent-rgb), 0.42);
 }
 
-.dataset-card.active,
-.dataset-card.active.organ-lung,
-.dataset-card.active.organ-stomach,
-.dataset-card.active.organ-pancreas,
-.dataset-card.active.organ-small-intestine,
-.dataset-card.active.organ-colorectal,
-.dataset-card.active.organ-rectum,
-.dataset-card.active.organ-pan-cancer,
-.dataset-card.active.organ-breast,
-.dataset-card.active.organ-prostate,
-.dataset-card.active.organ-thyroid,
-.dataset-card.active.organ-bladder,
-.dataset-card.active.organ-kidney,
-.dataset-card.active.organ-other {
+html[data-theme="light"] .dataset-card.active,
+html[data-theme="light"] .dataset-card.active.organ-lung,
+html[data-theme="light"] .dataset-card.active.organ-stomach,
+html[data-theme="light"] .dataset-card.active.organ-pancreas,
+html[data-theme="light"] .dataset-card.active.organ-small-intestine,
+html[data-theme="light"] .dataset-card.active.organ-colorectal,
+html[data-theme="light"] .dataset-card.active.organ-rectum,
+html[data-theme="light"] .dataset-card.active.organ-pan-cancer,
+html[data-theme="light"] .dataset-card.active.organ-breast,
+html[data-theme="light"] .dataset-card.active.organ-prostate,
+html[data-theme="light"] .dataset-card.active.organ-thyroid,
+html[data-theme="light"] .dataset-card.active.organ-bladder,
+html[data-theme="light"] .dataset-card.active.organ-kidney,
+html[data-theme="light"] .dataset-card.active.organ-other {
     border-color: rgba(var(--dataset-accent-rgb), 0.34);
     border-left-color: rgba(var(--dataset-accent-rgb), 0.74);
     background:
@@ -2103,22 +2154,22 @@ option {
         0 0 0 1px rgba(var(--dataset-accent-rgb), 0.12);
 }
 
-.dataset-card.active .dataset-name,
-.dataset-card.active .dataset-chip,
-.dataset-card.active .dataset-id {
+html[data-theme="light"] .dataset-card.active .dataset-name,
+html[data-theme="light"] .dataset-card.active .dataset-chip,
+html[data-theme="light"] .dataset-card.active .dataset-id {
     color: var(--text-strong);
 }
 
-.dataset-chip,
-.dataset-card.active .dataset-chip,
-.dataset-organ,
-.dataset-footer .meta-chip.is-idle {
+html[data-theme="light"] .dataset-chip,
+html[data-theme="light"] .dataset-card.active .dataset-chip,
+html[data-theme="light"] .dataset-organ,
+html[data-theme="light"] .dataset-footer .meta-chip.is-idle {
     background: rgba(255, 255, 255, 0.78);
     border-color: rgba(52, 75, 67, 0.12);
     color: #5f6f69;
 }
 
-.dataset-footer .meta-chip.is-selected {
+html[data-theme="light"] .dataset-footer .meta-chip.is-selected {
     background: linear-gradient(135deg, var(--accent), var(--accent-deep));
     border-color: rgba(71, 105, 91, 0.72);
     color: #f7fbf8;
@@ -2127,66 +2178,66 @@ option {
         0 8px 18px rgba(71, 105, 91, 0.14);
 }
 
-.dataset-sc-badge.sc-available {
+html[data-theme="light"] .dataset-sc-badge.sc-available {
     background: rgba(225, 212, 175, 0.22);
     border-color: rgba(188, 165, 106, 0.32);
     color: #8f7141;
 }
 
-.dataset-sc-badge.sc-unavailable {
+html[data-theme="light"] .dataset-sc-badge.sc-unavailable {
     background: rgba(209, 216, 214, 0.5);
     border-color: rgba(165, 178, 173, 0.36);
     color: #65756e;
 }
 
-.ribbon-card {
+html[data-theme="light"] .ribbon-card {
     background:
         linear-gradient(180deg, rgba(255, 255, 252, 0.98), rgba(245, 248, 242, 0.96)),
         linear-gradient(135deg, rgba(132, 167, 152, 0.05), transparent);
 }
 
-.table-wrap,
-.media-frame {
+html[data-theme="light"] .table-wrap,
+html[data-theme="light"] .media-frame {
     border-color: rgba(52, 75, 67, 0.1);
     background:
         linear-gradient(180deg, rgba(255, 255, 252, 0.98), rgba(245, 248, 242, 0.96));
 }
 
-thead {
+html[data-theme="light"] thead {
     background: rgba(233, 239, 232, 0.9);
 }
 
-th,
-td {
+html[data-theme="light"] th,
+html[data-theme="light"] td {
     border-bottom-color: rgba(52, 75, 67, 0.08);
 }
 
-tbody tr:hover {
+html[data-theme="light"] tbody tr:hover {
     background: rgba(109, 147, 130, 0.08);
 }
 
-.empty-state {
+html[data-theme="light"] .empty-state {
     border-color: rgba(109, 147, 130, 0.16);
     background: rgba(247, 250, 246, 0.88);
 }
 
-.media-loader {
+html[data-theme="light"] .media-loader {
     background:
         linear-gradient(90deg, rgba(247, 250, 246, 0.7), rgba(230, 236, 229, 0.94), rgba(247, 250, 246, 0.7));
 }
 
-.media-loader span {
+html[data-theme="light"] .media-loader span {
     border-color: rgba(71, 105, 91, 0.18);
     border-top-color: rgba(71, 105, 91, 0.58);
 }
 
-.toast {
+html[data-theme="light"] .toast {
     border-color: rgba(109, 147, 130, 0.18);
     background: rgba(251, 252, 249, 0.96);
     box-shadow: var(--shadow);
 }
 
-.lightbox-caption {
+html[data-theme="light"] .lightbox-caption {
     color: rgba(243, 247, 244, 0.84);
 }
 
@@ -2352,6 +2403,10 @@ tbody tr:hover {
         justify-content: center;
         padding: 12px 16px;
         min-height: auto;
+    }
+
+    .portal-header-actions {
+        justify-content: space-between;
     }
 
     .portal-nav {

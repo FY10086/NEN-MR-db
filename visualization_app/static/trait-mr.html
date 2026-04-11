@@ -4,7 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bidirectional Trait MR | NEN-MRdb</title>
-    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/style.css?v=20260411b">
+    <script>
+        (function () {
+            try {
+                const storedTheme = localStorage.getItem("nen-theme");
+                document.documentElement.dataset.theme = storedTheme === "dark" ? "dark" : "light";
+            } catch (error) {
+                document.documentElement.dataset.theme = "light";
+            }
+        }());
+    </script>
 </head>
 <body class="portal-page">
     <div class="ambient-shell" aria-hidden="true">
@@ -17,12 +27,15 @@
     <header class="portal-site-header">
         <div class="portal-site-header-inner">
             <a class="portal-brand" href="/static/index.html">NEN-MRdb</a>
-            <nav class="portal-nav" aria-label="Primary">
-                <a class="portal-nav-link" href="/static/index.html">Home</a>
-                <a class="portal-nav-link" href="/static/eqtl.html">eQTL & SC</a>
-                <a class="portal-nav-link is-active" href="/static/trait-mr.html" aria-current="page">Bidirectional MR</a>
-                <a class="portal-nav-link" href="/static/about.html">About me</a>
-            </nav>
+            <div class="portal-header-actions">
+                <nav class="portal-nav" aria-label="Primary">
+                    <a class="portal-nav-link" href="/static/index.html">Home</a>
+                    <a class="portal-nav-link" href="/static/eqtl.html">eQTL & SC</a>
+                    <a class="portal-nav-link is-active" href="/static/trait-mr.html" aria-current="page">Bidirectional MR</a>
+                    <a class="portal-nav-link" href="/static/about.html">About me</a>
+                </nav>
+                <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Night Mode</button>
+            </div>
         </div>
     </header>
 
@@ -41,5 +54,6 @@
             </div>
         </section>
     </main>
+    <script src="/static/js/theme.js?v=20260411b"></script>
 </body>
 </html>
