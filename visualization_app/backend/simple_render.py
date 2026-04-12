@@ -520,7 +520,7 @@ def _render_mr_volcano_with_r(
         highlight_point_data <- subset(volcano_data, category == "User selected")
         beta_breaks <- sort(unique(c(-x_cap, -x_cap / 2, -__VOLCANO_ABS_BETA_CUTOFF__, 0, __VOLCANO_ABS_BETA_CUTOFF__, x_cap / 2, x_cap)))
         beta_breaks <- beta_breaks[is.finite(beta_breaks)]
-        hr_break_labels <- sprintf("%.2f", exp(beta_breaks))
+        beta_break_labels <- sprintf("%.2f", beta_breaks)
 
         add_label_layer <- function(plot_object, data_frame, label_colour, label_fill, label_size) {
           if (nrow(data_frame) == 0) {
@@ -536,13 +536,14 @@ def _render_mr_volcano_with_r(
             fontface = "italic",
             colour = label_colour,
             fill = label_fill,
+            direction = "y",
             nudge_x = data_frame$nudge_x_plot,
             nudge_y = data_frame$nudge_y,
-            box.padding = 0.22,
-            point.padding = 0.14,
-            force = 4.1,
-            force_pull = 1.15,
-            max.overlaps = Inf,
+            box.padding = 0.09,
+            point.padding = 0.025,
+            force = 0.22,
+            force_pull = 2.8,
+            max.overlaps = 20,
             max.iter = 40000,
             min.segment.length = 0,
             segment.color = NA,
@@ -591,13 +592,13 @@ def _render_mr_volcano_with_r(
           ) +
           scale_x_continuous(
             breaks = asinh(beta_breaks),
-            labels = hr_break_labels,
+            labels = beta_break_labels,
             expand = expansion(mult = c(0.02, 0.03))
           ) +
           scale_y_continuous(expand = expansion(mult = c(0.04, 0.12))) +
           labs(
             title = plot_title,
-            x = "Scaled HR",
+            x = "Beta",
             y = expression(-log[10](P)),
             colour = NULL
           ) +
@@ -798,7 +799,7 @@ def _render_mr_volcano_png_with_pil(
             label_x = _map_linear(float(np.arcsinh(float(row["_volcano_label_x"]))), x_min, x_max, left, right)
             label_y = _map_linear(float(row["_volcano_label_y"]), 0.0, y_max, bottom, top)
             delta = np.hypot(label_x - x, label_y - y)
-            if delta > 12:
+            if delta > 26:
                 draw.line((x, y, label_x, label_y), fill="#98A2B3", width=2)
             if row.get("_volcano_label_group") == "highlight":
                 text_fill = "#2f5d50"
@@ -811,7 +812,7 @@ def _render_mr_volcano_png_with_pil(
             else:
                 _draw_text(draw, (label_x, label_y - 12), label, fill=text_fill, size=font_size, bold=True)
 
-    _draw_centered_text(draw, (left + right) // 2, height - 112, "Scaled HR", fill="#1a1a1a", size=36, bold=True)
+    _draw_centered_text(draw, (left + right) // 2, height - 112, "Beta", fill="#1a1a1a", size=36, bold=True)
     _draw_text(draw, (24, top - 30), "-log10(P)", fill="#1a1a1a", size=36, bold=True)
     return _save_png(image)
 
@@ -1049,8 +1050,8 @@ def _assign_volcano_side_labels(
     valid_indices = [idx for idx in indices if idx in frame.index]
     if not valid_indices:
         return 0
-    base_x_offsets = [0.006, 0.008, 0.010, 0.007, 0.009]
-    base_y_offsets = [0.004, 0.010, 0.018, 0.028, 0.040]
+    base_x_offsets = [0.0018, 0.0026, 0.0033, 0.0022, 0.0029]
+    base_y_offsets = [0.0010, 0.0028, 0.0055, 0.0082, 0.0115]
     hjust = 1.0 if side == "left" else 0.0
     count = 0
     for offset, idx in enumerate(valid_indices):
@@ -1082,7 +1083,7 @@ def _spread_volcano_side_labels(frame: pd.DataFrame, side: str, y_max: float) ->
     if side_frame.empty:
         return
 
-    min_gap = max(y_max * 0.06, 0.40)
+    min_gap = max(y_max * 0.025, 0.14)
     upper = y_max * 0.97
     lower = y_max * 0.10
     previous_y = upper + min_gap
@@ -1479,7 +1480,7 @@ def _draw_volcano_asinh_x_ticks(
     for value in breaks:
         x = int(_map_linear(float(np.arcsinh(value)), x_min, x_max, left, right))
         draw.line((x, baseline_y - 6, x, baseline_y + 6), fill="#8b98a8", width=1)
-        _draw_centered_text(draw, x, baseline_y + 14, f"{np.exp(value):.2f}", fill="#425466", size=22)
+        _draw_centered_text(draw, x, baseline_y + 14, f"{value:.2f}", fill="#425466", size=22)
 
 
 def _draw_forest_grid(

@@ -85,3 +85,72 @@ Execute **Idea 1 + Idea 2**:
 2. Anchor each label to its point with minimal nudge, and drop the long connector lines unless a forced nudge beyond the threshold is required.
 
 This keeps the figure readable even when there are many highlighted genes, maintains the published export behavior, and aligns the labels with their points both visually and semantically while keeping the existing architecture.
+
+## Follow-up Refinement
+
+Date: 2026-04-12
+Focus: tighten `ggrepel` distance further without changing the 5-per-side label budget
+
+### New Grounding
+
+After the first tightening pass, labels still drift more than desired. The remaining spread is not mainly from label count; it comes from the combination of:
+
+- precomputed `label_x` / `label_y` offsets in Python
+- `geom_label_repel()` still applying a relatively generous avoidance field on top of those offsets
+
+This means the next improvement should target the repel radius itself, not the label-selection logic.
+
+### Rejected Follow-up Ideas
+
+- Reduce labels from 5 per side to 3.
+  Rejected because the user already accepted the density; the complaint is distance, not count.
+- Re-enable more connector lines.
+  Rejected because long leader lines are the thing making the plot look less polished.
+- Switch back to raw unconstrained label placement.
+  Rejected because overlap will return immediately on dense plots.
+
+### Surviving Follow-up Ideas
+
+#### 4. Minimal Repel Envelope
+Rank: 1
+
+Keep `ggrepel`, but shrink its influence so labels only move when they truly need to.
+
+Suggested parameter direction:
+
+- `box.padding`: `0.08` to `0.10`
+- `point.padding`: `0.02` to `0.03`
+- `force`: `0.18` to `0.30`
+- `force_pull`: `2.4` to `3.0`
+- `direction = "y"`
+- keep `segment.color = NA`
+
+Why it survives:
+
+- It attacks the exact remaining source of drift.
+- It preserves overlap protection while making labels behave more like tight annotations than floating callouts.
+
+#### 5. Smaller Pre-Nudge Before Repel
+Rank: 2
+
+Further reduce the Python-side initial offsets so `ggrepel` starts from a closer anchor.
+
+Suggested parameter direction:
+
+- horizontal offsets: reduce another ~25% to ~35%
+- vertical offsets: reduce another ~20% to ~30%
+- `min_gap` in side spreading: trim slightly, but not to zero
+
+Why it survives:
+
+- It complements the smaller repel envelope.
+- It avoids the case where `ggrepel` is being blamed for distance that was already baked in upstream.
+
+### Updated Recommendation
+
+The strongest next move is **Idea 4 first, Idea 5 second**:
+
+1. make `ggrepel` more conservative
+2. only if needed, trim the upstream nudge values one more step
+
+This is the smallest change that should make labels feel visibly closer to their points without reintroducing overlap chaos.
