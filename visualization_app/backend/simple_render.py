@@ -43,8 +43,22 @@ FOREST_POINT_NONSIG_COLOR = "#9aa0a6"
 FOREST_ROW_LOWER_FILL = "#dbe9e1"
 FOREST_ROW_HIGHER_FILL = "#efe2cf"
 HEATMAP_NEUTRAL_FILL = "#a8adb3"
-HEATMAP_NOTE_TITLE = "Flagged Genes"
-HEATMAP_NOTE_TEXT = "Gray tiles flag caution."
+HEATMAP_NOTE_TITLE = "Reading Guide"
+HEATMAP_NOTE_TEXT = "Left band: darker = smaller P/FDR. Right band: pass / caution / fail."
+HEATMAP_METRICS = [
+    ("pval", "P", "Significance", 1.0),
+    ("fdr", "FDR", "Significance", 2.0),
+    ("heterogeneity_pval", "Heterogeneity", "Robustness", 4.0),
+    ("pleiotropy_pval", "MR Egger", "Robustness", 5.0),
+    ("mrpresso_pval", "MR-PRESSO", "Robustness", 6.0),
+]
+HEATMAP_BAND_CENTERS = {"Significance": 1.5, "Robustness": 5.0}
+HEATMAP_ROBUSTNESS_STATES = {
+    "pass": ("#c7d9d0", "#23352d"),
+    "caution": ("#dcc8aa", "#5b4524"),
+    "fail": (HEATMAP_NEUTRAL_FILL, "#22303c"),
+    "na": ("#d9ddd9", "#4f5d58"),
+}
 VOLCANO_P_CUTOFF = 0.05
 VOLCANO_ABS_BETA_CUTOFF = 0.10
 VOLCANO_TOP_N = 10
@@ -666,17 +680,20 @@ def _render_mr_heatmap_with_r(
           quit(save = "no")
         }
 
-        metric_levels <- unique(heatmap_data$metric)
+        metric_table <- unique(heatmap_data[, c("metric", "metric_group", "x_position")])
+        metric_table <- metric_table[order(metric_table$x_position), , drop = FALSE]
+        metric_table$plot_x_position <- seq_len(nrow(metric_table))
+        metric_levels <- metric_table$metric
+        metric_positions <- metric_table$plot_x_position
         gene_levels <- unique(heatmap_data$gene_label)
         heatmap_data$metric <- factor(heatmap_data$metric, levels = metric_levels)
         heatmap_data$gene_label <- factor(heatmap_data$gene_label, levels = rev(gene_levels))
-        note_fill <- "#a8adb3"
-        note_title <- "Flagged Genes"
-        note_text <- "Gray tiles flag caution."
+        heatmap_data$x_position <- metric_table$plot_x_position[match(heatmap_data$metric, metric_table$metric)]
+        gene_count <- length(gene_levels)
 
-        p_heatmap <- ggplot(heatmap_data, aes(x = metric, y = gene_label)) +
-          geom_tile(aes(fill = fill_color), colour = "#f3f1eb", linewidth = 0.75, width = 0.94, height = 0.92) +
-          geom_text(aes(label = display_label, colour = text_color), size = 7.0, family = "__R_UI_FAMILY__") +
+        p_heatmap <- ggplot(heatmap_data, aes(x = x_position, y = gene_label)) +
+          geom_tile(aes(fill = fill_color), colour = "#f5f2eb", linewidth = 0.8, width = 0.92, height = 0.88) +
+          geom_text(aes(label = display_label, colour = text_color), size = 5.35, family = "__R_UI_FAMILY__", fontface = "plain") +
           scale_fill_identity() +
           scale_color_identity() +
           labs(
@@ -684,20 +701,29 @@ def _render_mr_heatmap_with_r(
             x = NULL,
             y = NULL
           ) +
-          scale_y_discrete(expand = expansion(mult = c(0.0, 0.10))) +
-          theme_minimal(base_size = 22, base_family = "__R_UI_FAMILY__") +
+          scale_x_continuous(
+            breaks = metric_positions,
+            labels = metric_levels,
+            expand = expansion(mult = c(0.02, 0.02))
+          ) +
+          scale_y_discrete(expand = expansion(mult = c(0.0, 0.12))) +
+          theme_minimal(base_size = 20, base_family = "__R_UI_FAMILY__") +
           coord_cartesian(clip = "off") +
           theme(
             text = element_text(family = "__R_UI_FAMILY__"),
-            plot.title = element_text(size = 32, face = "bold", hjust = 0.5, colour = "#102033", margin = margin(10, 0, -4, 0)),
+            plot.title = element_text(size = 31, face = "bold", hjust = 0.5, colour = "#102033", margin = margin(10, 0, 4, 0)),
             panel.grid = element_blank(),
-            axis.text.x = element_text(size = 20, angle = 0, hjust = 0.5, colour = "#22303c", face = "plain"),
-            axis.text.y = element_text(size = 20, colour = "#22303c", face = "plain"),
-            plot.margin = margin(8, 36, 24, 18)
+            axis.text.x = element_text(size = 17.5, angle = 0, hjust = 0.5, colour = "#22303c", face = "bold", margin = margin(6, 0, 0, 0)),
+            axis.text.y = element_text(size = 18, colour = "#22303c", face = "plain"),
+            plot.margin = margin(12, 44, 24, 22)
           ) +
-          annotate("rect", xmin = length(metric_levels) - 0.44, xmax = length(metric_levels) - 0.18, ymin = length(gene_levels) + 1.28, ymax = length(gene_levels) + 1.52, fill = note_fill, colour = "#737980", linewidth = 0.55) +
-          annotate("text", x = length(metric_levels) - 0.06, y = length(gene_levels) + 1.44, label = note_title, hjust = 0, vjust = 0.5, size = 4.45, family = "__R_UI_FAMILY__", fontface = "bold", colour = "#364152") +
-          annotate("text", x = length(metric_levels) - 0.06, y = length(gene_levels) + 1.30, label = note_text, hjust = 0, vjust = 0.5, size = 3.75, family = "__R_UI_FAMILY__", colour = "#4a5561")
+          annotate("text", x = 0.62, y = gene_count + 1.18, label = "Darker in the left band means smaller P / FDR", hjust = 0, vjust = 0.5, size = 3.8, family = "__R_UI_FAMILY__", colour = "#51606b") +
+          annotate("rect", xmin = 4.02, xmax = 4.22, ymin = gene_count + 1.04, ymax = gene_count + 1.24, fill = "#c7d9d0", colour = "#95aa9f", linewidth = 0.45) +
+          annotate("text", x = 4.30, y = gene_count + 1.14, label = "Pass", hjust = 0, vjust = 0.5, size = 3.6, family = "__R_UI_FAMILY__", colour = "#364152") +
+          annotate("rect", xmin = 4.92, xmax = 5.12, ymin = gene_count + 1.04, ymax = gene_count + 1.24, fill = "#dcc8aa", colour = "#b59e7a", linewidth = 0.45) +
+          annotate("text", x = 5.20, y = gene_count + 1.14, label = "Caution", hjust = 0, vjust = 0.5, size = 3.6, family = "__R_UI_FAMILY__", colour = "#364152") +
+          annotate("rect", xmin = 5.98, xmax = 6.18, ymin = gene_count + 1.04, ymax = gene_count + 1.24, fill = "#a8adb3", colour = "#7d858d", linewidth = 0.45) +
+          annotate("text", x = 6.26, y = gene_count + 1.14, label = "Fail", hjust = 0, vjust = 0.5, size = 3.6, family = "__R_UI_FAMILY__", colour = "#364152")
 
         save_plot(p_heatmap)
         """
@@ -832,17 +858,25 @@ def _render_mr_heatmap_png_with_pil(
         return _save_png(image)
 
     genes = export["gene_label"].drop_duplicates().tolist()
-    metrics = export["metric"].drop_duplicates().tolist()
+    metric_table = export[["metric", "metric_group", "x_position"]].drop_duplicates().sort_values("x_position")
+    metrics = metric_table["metric"].tolist()
     note_height = 18 if height >= 520 else 12
     compact_note = height < 520
     left = 210
-    top = 108 if height >= 520 else 108
-    cell_w = max(150, (width - left - 40) // max(len(metrics), 1))
+    top = 116 if height >= 520 else 112
+    cell_w = max(136, (width - left - 40) // max(len(metrics), 1))
     cell_h = max(28, min(82, (height - top - note_height - 18) // max(len(genes), 1)))
+    x_lookup: dict[str, int] = {}
+    x_cursor = left
+
+    for _, metric_row in metric_table.iterrows():
+        metric = str(metric_row["metric"])
+        x_lookup[metric] = x_cursor
+        x_cursor += cell_w
 
     for col_idx, metric in enumerate(metrics):
-        metric_size = 22 if compact_note else 28
-        _draw_centered_text(draw, left + col_idx * cell_w + cell_w // 2, top - 24, metric, fill="#364152", size=metric_size, bold=True)
+        metric_size = 20 if compact_note else 24
+        _draw_centered_text(draw, x_lookup[metric] + (cell_w - 10) // 2, top - 10, metric, fill="#364152", size=metric_size, bold=True)
 
     lookup = {
         (str(row["gene_label"]), str(row["metric"])): row
@@ -851,37 +885,51 @@ def _render_mr_heatmap_png_with_pil(
     for row_idx, gene in enumerate(genes):
         y0 = top + row_idx * cell_h
         gene_size = 20 if compact_note else 28
-        value_size = 24 if compact_note else 36
+        value_size = 20 if compact_note else 28
         _draw_text(draw, (28, y0 + cell_h // 3), gene, fill="#22303c", size=gene_size, bold=True)
         for col_idx, metric in enumerate(metrics):
             row = lookup[(gene, metric)]
-            x0 = left + col_idx * cell_w
+            x0 = x_lookup[metric]
             draw.rounded_rectangle((x0, y0, x0 + cell_w - 10, y0 + cell_h - 10), radius=14, fill=row["fill_color"])
-            _draw_text(draw, (x0 + 16, y0 + cell_h // 3), str(row["display_label"]), fill=row["text_color"], size=value_size, bold=True)
+            _draw_text(draw, (x0 + 16, y0 + cell_h // 3), str(row["display_label"]), fill=row["text_color"], size=value_size, bold=False)
     body_right = left + len(metrics) * cell_w - 10
-    note_width = 246 if compact_note else 364
+    note_width = 328 if compact_note else 520
     _draw_heatmap_note(draw, left=body_right - note_width, top=60 if compact_note else 62, width=note_width, compact=compact_note)
     return _save_png(image)
 
 
 def _draw_heatmap_note(draw: ImageDraw.ImageDraw, left: int, top: int, width: int, compact: bool = False) -> None:
-    box_height = 40 if compact else 42
+    box_height = 44 if compact else 48
     box_right = left + width
     draw.rounded_rectangle((left, top, box_right, top + box_height), radius=16, fill="#efede6", outline="#d6d0c4", width=2)
     swatch_size = 15 if compact else 18
-    swatch_y = top + 12 if compact else top + 13
+    swatch_y = top + 13 if compact else top + 15
     draw.rounded_rectangle(
         (left + 18, swatch_y, left + 18 + swatch_size, swatch_y + swatch_size),
+        radius=6,
+        fill=HEATMAP_ROBUSTNESS_STATES["pass"][0],
+        outline="#8fa69b",
+        width=1,
+    )
+    draw.rounded_rectangle(
+        (left + 40 + swatch_size, swatch_y, left + 40 + swatch_size * 2, swatch_y + swatch_size),
+        radius=6,
+        fill=HEATMAP_ROBUSTNESS_STATES["caution"][0],
+        outline="#b59e7a",
+        width=1,
+    )
+    draw.rounded_rectangle(
+        (left + 62 + swatch_size * 2, swatch_y, left + 62 + swatch_size * 3, swatch_y + swatch_size),
         radius=6,
         fill=HEATMAP_NEUTRAL_FILL,
         outline="#737980",
         width=1,
     )
-    text_left = left + 46 if compact else left + 54
+    text_left = left + 98 if compact else left + 122
     title_size = 13 if compact else 18
     body_size = 10 if compact else 13
     _draw_text(draw, (text_left, top + 4), HEATMAP_NOTE_TITLE, fill="#364152", size=title_size, bold=True)
-    _draw_text(draw, (text_left, top + 23), HEATMAP_NOTE_TEXT, fill="#4a5561", size=body_size)
+    _draw_text(draw, (text_left, top + 24), HEATMAP_NOTE_TEXT, fill="#4a5561", size=body_size)
 
 
 def _prepare_ranked_gene_frame(frame: pd.DataFrame) -> pd.DataFrame:
@@ -1106,48 +1154,105 @@ def _volcano_point_color(category: str) -> str:
 
 
 def _build_heatmap_export(selected: pd.DataFrame) -> pd.DataFrame:
-    metrics = [
-        ("pval", "P"),
-        ("fdr", "FDR"),
-        ("heterogeneity_pval", "Heterogeneity"),
-        ("pleiotropy_pval", "MR Egger"),
-        ("mrpresso_pval", "MR-PRESSO"),
-    ]
     rows: list[dict] = []
     for _, row in selected.iterrows():
         gene_label = str(row["_gene_label"])
-        for metric, label in metrics:
+        for metric, label, metric_group, x_position in HEATMAP_METRICS:
             value = _coerce_metric_value(row.get(metric))
-            fill_color, text_color = _heatmap_cell_style(metric, value)
+            semantics = _heatmap_cell_semantics(metric, value)
             rows.append(
                 {
                     "gene_label": gene_label,
+                    "metric_key": metric,
                     "metric": label,
-                    "display_label": "NA" if value is None else f"{value:.3g}",
-                    "fill_color": fill_color,
-                    "text_color": text_color,
+                    "metric_group": metric_group,
+                    "x_position": x_position,
+                    "display_label": _format_heatmap_value(value),
+                    "fill_color": semantics["fill_color"],
+                    "text_color": semantics["text_color"],
+                    "state_label": semantics["state_label"],
+                    "state_kind": semantics["state_kind"],
                 }
             )
-    return pd.DataFrame(rows, columns=["gene_label", "metric", "display_label", "fill_color", "text_color"])
+    return pd.DataFrame(
+        rows,
+        columns=[
+            "gene_label",
+            "metric_key",
+            "metric",
+            "metric_group",
+            "x_position",
+            "display_label",
+            "fill_color",
+            "text_color",
+            "state_label",
+            "state_kind",
+        ],
+    )
+
+
+def _format_heatmap_value(value: Optional[float]) -> str:
+    if value is None:
+        return "NA"
+    if value < 0.001:
+        return f"{value:.1e}"
+    if value < 0.01:
+        return f"{value:.3f}"
+    if value < 0.1:
+        return f"{value:.2f}"
+    return f"{value:.2f}"
+
+
+def _heatmap_cell_semantics(metric: str, value: Optional[float]) -> dict[str, str]:
+    if value is None:
+        fill_color, text_color = HEATMAP_ROBUSTNESS_STATES["na"]
+        return {
+            "fill_color": fill_color,
+            "text_color": text_color,
+            "state_label": "NA",
+            "state_kind": "na",
+        }
+
+    if metric in {"pval", "fdr"}:
+        if value > 0.05:
+            return {
+                "fill_color": HEATMAP_NEUTRAL_FILL,
+                "text_color": "#22303c",
+                "state_label": "Fail",
+                "state_kind": "fail",
+            }
+        ratio = 1.0 - min(max(value, 0.0), 0.05) / 0.05
+        start = "#f4e8e1" if metric == "pval" else "#f2ead5"
+        end = "#bd7464" if metric == "pval" else "#9f7c35"
+        fill_color, text_color = _interpolate_color(start, end, ratio)
+        return {
+            "fill_color": fill_color,
+            "text_color": text_color,
+            "state_label": "Pass",
+            "state_kind": "continuous",
+        }
+
+    if value < 0.05:
+        state_kind = "fail"
+        state_label = "Fail"
+    elif value < 0.10:
+        state_kind = "caution"
+        state_label = "Caution"
+    else:
+        state_kind = "pass"
+        state_label = "Pass"
+    fill_color, text_color = HEATMAP_ROBUSTNESS_STATES[state_kind]
+    return {
+        "fill_color": fill_color,
+        "text_color": text_color,
+        "state_label": state_label,
+        "state_kind": state_kind,
+    }
 
 
 def _heatmap_cell_style(metric: str, value: Optional[float]) -> Tuple[str, str]:
-    neutral = HEATMAP_NEUTRAL_FILL
-    ramps = {
-        "pval": ("#f3dfd8", "#be7464", 1.0 - min(max(value or 0.0, 0.0), 0.05) / 0.05),
-        "fdr": ("#efe4c6", "#ad8330", 1.0 - min(max(value or 0.0, 0.0), 0.05) / 0.05),
-        "heterogeneity_pval": ("#d9e8e5", "#5b8d87", min(max(((value or 0.0) - 0.05) / 0.95, 0.0), 1.0)),
-        "pleiotropy_pval": ("#e2e0ef", "#746c9f", min(max(((value or 0.0) - 0.05) / 0.95, 0.0), 1.0)),
-        "mrpresso_pval": ("#eadfce", "#9c7451", min(max(((value or 0.0) - 0.05) / 0.95, 0.0), 1.0)),
-    }
-    if value is None:
-        return neutral, "#22303c"
-    if metric in {"pval", "fdr"} and value > 0.05:
-        return neutral, "#22303c"
-    if metric in {"heterogeneity_pval", "pleiotropy_pval", "mrpresso_pval"} and value < 0.05:
-        return neutral, "#22303c"
-    start, end, ratio = ramps.get(metric, ("#e3e7e3", "#6f7f75", 0.5))
-    return _interpolate_color(start, end, ratio)
+    semantics = _heatmap_cell_semantics(metric, value)
+    return semantics["fill_color"], semantics["text_color"]
 
 
 def _interpolate_color(start: str, end: str, ratio: float) -> Tuple[str, str]:
