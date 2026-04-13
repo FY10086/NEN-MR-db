@@ -6,18 +6,20 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from visualization_app.backend.simple_render import (
+from visualization_app.backend.mr_render import (
     _forest_point_color,
     _heatmap_cell_style,
-    render_categorical_plot_png,
-    render_expression_density_png,
-    render_feature_plot_png,
     render_mr_forest_png,
     render_mr_heatmap_png,
     render_mr_robustness_png,
     render_mr_volcano_png,
     select_forest_rows,
     select_robustness_rows,
+)
+from visualization_app.backend.single_cell_render import (
+    render_categorical_plot_png,
+    render_expression_density_png,
+    render_feature_plot_png,
 )
 
 

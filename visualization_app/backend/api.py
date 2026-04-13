@@ -20,19 +20,21 @@ from pydantic import BaseModel
 
 from .atlas_store import AtlasStore
 from .mr_catalog import MRCatalog, default_organ_for_dataset, resolve_celltype_source_column
-from .simple_render import (
-    compose_dashboard_png,
-    png_to_pdf_bytes,
-    render_categorical_plot_png,
-    render_expression_density_png,
-    render_feature_plot_png,
+from .mr_render import (
+    render_mr_forest_pdf,
+    render_mr_forest_png,
     render_mr_heatmap_pdf,
     render_mr_heatmap_png,
-    render_mr_forest_png,
-    render_mr_forest_pdf,
     render_mr_robustness_png,
     render_mr_volcano_pdf,
     render_mr_volcano_png,
+)
+from .simple_render import compose_dashboard_png, png_to_pdf_bytes
+from .single_cell_render import (
+    render_single_cell_categorical_figure,
+    render_single_cell_density_figure,
+    render_single_cell_feature_figure,
+    render_single_cell_status_compare_figure,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -42,7 +44,7 @@ RESULTS_ROOT = Path(os.environ.get("SCMR_RESULTS_ROOT", "/home/charles/MR/MR_ana
 H5AD_PATH = Path(
     os.environ.get(
         "SCMR_H5AD_PATH",
-        "/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad",
+        "/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad",
     )
 )
 
@@ -292,56 +294,47 @@ async def export_mr_csv(
 async def gene_context(gene: str, dataset_id: str = Query(...)):
     atlas = _atlas()
     obs = atlas.get_obs_frame()
-    if atlas.lookup_gene(gene) is None:
-        raise HTTPException(status_code=404, detail=f"Gene not found in atlas: {gene}")
+    celltype_column = resolve_celltype_source_column(obs.columns)
+    gene_available = atlas.lookup_gene(gene) is not None
     return {
         "gene": gene,
         "dataset_id": dataset_id,
+        "gene_available": gene_available,
+        "message": "" if gene_available else "Single-cell atlas does not contain this gene.",
         "default_organ": default_organ_for_dataset(dataset_id),
-        "organ_options": ["ALL"] + sorted(obs["organ"].dropna().unique().tolist()),
-        "condition_group_options": sorted(obs["condition_group"].dropna().unique().tolist()),
-        "celltype_options": sorted(obs[resolve_celltype_source_column()].dropna().unique().tolist()),
-        "celltype_source_column": resolve_celltype_source_column(),
+        "organ_options": sorted(obs["organ"].dropna().unique().tolist()) if gene_available else [],
+        "status_options": sorted(obs["status"].dropna().unique().tolist()) if gene_available else [],
+        "celltype_options": sorted(obs[celltype_column].dropna().unique().tolist()) if gene_available else [],
+        "celltype_source_column": celltype_column,
     }
 
 
-@app.get("/api/gene/{gene}/plots/{plot_name}.png")
+@app.get("/api/gene/{gene}/plots/{plot_name}.{fmt}")
 async def gene_plot(
     gene: str,
     plot_name: str,
+    fmt: str,
     organ: str = Query("ALL"),
-    condition_group: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
     celltype: Optional[str] = Query(None),
 ):
+    if fmt not in {"png", "pdf"}:
+        raise HTTPException(status_code=404, detail=f"Unsupported plot format: {fmt}")
     atlas = _atlas()
-    coords = atlas.get_umap_coords()
-    expression = atlas.get_gene_expression(gene)
-    obs = atlas.get_obs_frame()
-    mask = _build_mask(obs, organ, condition_group, celltype)
-    masked_coords = coords[mask]
-    if plot_name == "feature":
-        payload = render_feature_plot_png(masked_coords, expression[mask])
-    elif plot_name == "density":
-        payload = render_expression_density_png(masked_coords, expression[mask], title="Expression Density Plot")
-    else:
-        categories = _plot_categories(obs, plot_name)[mask]
-        payload = render_categorical_plot_png(
-            masked_coords,
-            categories,
-            title=_plot_title(plot_name),
-            legend_title=_plot_legend_title(plot_name),
-        )
-    return Response(content=payload, media_type="image/png")
+    frame = _build_gene_plot_frame(atlas, gene)
+    payload = _render_gene_plot(frame, gene, plot_name, fmt, organ=organ, status=status, celltype=celltype)
+    media_type = "application/pdf" if fmt == "pdf" else "image/png"
+    return Response(content=payload, media_type=media_type)
 
 
 @app.get("/api/gene/{gene}/export.png")
 async def export_gene_canvas_png(
     gene: str,
     organ: str = Query("ALL"),
-    condition_group: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
     celltype: Optional[str] = Query(None),
 ):
-    payload = _build_gene_canvas(gene, organ, condition_group, celltype)
+    payload = _build_gene_canvas(gene, organ, status, celltype)
     return Response(content=payload, media_type="image/png")
 
 
@@ -349,71 +342,120 @@ async def export_gene_canvas_png(
 async def export_gene_canvas_pdf(
     gene: str,
     organ: str = Query("ALL"),
-    condition_group: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
     celltype: Optional[str] = Query(None),
 ):
-    png_payload = _build_gene_canvas(gene, organ, condition_group, celltype)
+    png_payload = _build_gene_canvas(gene, organ, status, celltype)
     return Response(content=png_to_pdf_bytes(png_payload), media_type="application/pdf")
 
 
+def _build_gene_plot_frame(atlas: AtlasStore, gene: str) -> pd.DataFrame:
+    obs = atlas.get_obs_frame()
+    coords = atlas.get_umap_coords()
+    expression = atlas.get_gene_expression(gene)
+    celltype_column = resolve_celltype_source_column(obs.columns)
+    frame = pd.DataFrame(
+        {
+            "umap_1": coords[:, 0],
+            "umap_2": coords[:, 1],
+            "expression": expression,
+            "organ": obs["organ"].fillna("Unknown").astype(str),
+            "status": obs["status"].fillna("Unknown").astype(str),
+            "celltype": obs[celltype_column].fillna("Unknown").astype(str),
+        }
+    )
+    return frame
+
+
 def _build_mask(
-    obs: pd.DataFrame,
+    frame: pd.DataFrame,
     organ: str,
-    condition_group: Optional[str],
+    status: Optional[str],
     celltype: Optional[str],
+    ignore: Optional[set[str]] = None,
 ) -> pd.Series:
-    mask = pd.Series([True] * len(obs))
-    if organ and organ != "ALL":
-        mask &= obs["organ"] == organ
-    if condition_group:
-        mask &= obs["condition_group"] == condition_group
-    if celltype:
-        mask &= obs[resolve_celltype_source_column()] == celltype
+    ignore = ignore or set()
+    mask = pd.Series([True] * len(frame), index=frame.index)
+    if "organ" not in ignore and organ and organ != "ALL":
+        mask &= frame["organ"] == organ
+    if "status" not in ignore and status:
+        mask &= frame["status"] == status
+    if "celltype" not in ignore and celltype:
+        mask &= frame["celltype"] == celltype
     return mask
 
 
-def _plot_categories(obs: pd.DataFrame, plot_name: str) -> pd.Series:
-    if plot_name == "density":
-        return obs["organ"]
-    if plot_name == "organ":
-        return obs["organ"]
-    if plot_name == "condition_group":
-        return obs["condition_group"]
-    if plot_name == "celltype":
-        return obs[resolve_celltype_source_column()]
+def _plot_categories(frame: pd.DataFrame, plot_name: str) -> pd.Series:
+    if plot_name in {"organ", "status", "celltype"}:
+        return frame[plot_name]
     raise HTTPException(status_code=404, detail=f"Unknown plot name: {plot_name}")
 
 
 def _build_gene_canvas(
     gene: str,
     organ: str,
-    condition_group: Optional[str],
+    status: Optional[str],
     celltype: Optional[str],
 ) -> bytes:
-    atlas = _atlas()
-    coords = atlas.get_umap_coords()
-    expression = atlas.get_gene_expression(gene)
-    obs = atlas.get_obs_frame()
-    mask = _build_mask(obs, organ, condition_group, celltype)
-    masked_coords = coords[mask]
+    frame = _build_gene_plot_frame(_atlas(), gene)
     tiles = [
-        ("Feature Plot", render_feature_plot_png(masked_coords, expression[mask])),
-        ("Expression Density", render_expression_density_png(masked_coords, expression[mask], title="Expression Density Plot")),
         (
-            "Organ View",
-            render_categorical_plot_png(masked_coords, obs["organ"][mask], title="Organ View", legend_title="Organ"),
+            "Feature Plot",
+            _render_gene_plot(frame, gene, "feature", "png", organ=organ, status=status, celltype=celltype),
         ),
         (
-            "Celltype View",
-            render_categorical_plot_png(
-                masked_coords,
-                obs[resolve_celltype_source_column()][mask],
-                title="Celltype View",
-                legend_title="Celltype",
-            ),
+            "Expression Density",
+            _render_gene_plot(frame, gene, "density", "png", organ=organ, status=status, celltype=celltype),
+        ),
+        ("Organ View", _render_gene_plot(frame, gene, "organ", "png", organ=organ, status=status, celltype=celltype)),
+        ("Status View", _render_gene_plot(frame, gene, "status", "png", organ=organ, status=status, celltype=celltype)),
+        ("Celltype View", _render_gene_plot(frame, gene, "celltype", "png", organ=organ, status=status, celltype=celltype)),
+        (
+            "Status Comparison",
+            _render_gene_plot(frame, gene, "status_compare", "png", organ=organ, status=status, celltype=celltype),
         ),
     ]
-    return compose_dashboard_png(tiles)
+    return compose_dashboard_png(tiles, width=1920, height=1320, columns=3)
+
+
+def _render_gene_plot(
+    frame: pd.DataFrame,
+    gene: str,
+    plot_name: str,
+    fmt: str,
+    *,
+    organ: str,
+    status: Optional[str],
+    celltype: Optional[str],
+) -> bytes:
+    render_fmt = "png"
+    if plot_name == "feature":
+        mask = _build_mask(frame, organ, status, celltype)
+        payload = render_single_cell_feature_figure(frame.loc[mask].copy(), gene=gene, fmt=render_fmt)
+    elif plot_name == "density":
+        mask = _build_mask(frame, organ, status, celltype)
+        payload = render_single_cell_density_figure(frame.loc[mask].copy(), gene=gene, fmt=render_fmt)
+    elif plot_name in {"organ", "status", "celltype"}:
+        selected_value = {"organ": organ if organ != "ALL" else "", "status": status or "", "celltype": celltype or ""}[plot_name]
+        ignore = {plot_name} if selected_value else set()
+        base_mask = _build_mask(frame, organ, status, celltype, ignore=ignore)
+        scoped = frame.loc[base_mask].copy()
+        if selected_value:
+            scoped["is_selected"] = scoped[plot_name] == selected_value
+        payload = render_single_cell_categorical_figure(
+            scoped,
+            group_key=plot_name,
+            group_label=_plot_legend_title(plot_name),
+            plot_title=_plot_legend_title(plot_name),
+            selected_value=selected_value or None,
+            fmt=render_fmt,
+        )
+    elif plot_name == "status_compare":
+        mask = _build_mask(frame, organ, status=None, celltype=celltype)
+        payload = render_single_cell_status_compare_figure(frame.loc[mask].copy(), gene=gene, fmt=render_fmt)
+    else:
+        raise HTTPException(status_code=404, detail=f"Unknown plot name: {plot_name}")
+    return payload if fmt == "png" else png_to_pdf_bytes(payload)
 
 
 def _mr_plot_href(plot_type: str, request: MRQueryRequest) -> str:
@@ -438,7 +480,7 @@ def create_app():
 def _plot_title(plot_name: str) -> str:
     titles = {
         "organ": "Organ View",
-        "condition_group": "Condition Group",
+        "status": "Status View",
         "celltype": "Celltype View",
     }
     return titles.get(plot_name, "Category View")
@@ -447,7 +489,7 @@ def _plot_title(plot_name: str) -> str:
 def _plot_legend_title(plot_name: str) -> str:
     titles = {
         "organ": "Organ",
-        "condition_group": "Condition",
+        "status": "Status",
         "celltype": "Celltype",
     }
     return titles.get(plot_name, "Group")
