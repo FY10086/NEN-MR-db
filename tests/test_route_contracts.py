@@ -11,8 +11,9 @@ class RouteContractTests(unittest.TestCase):
         organ = default_organ_for_dataset("eQTL_GCST90477252_Mix_cancer.csv")
         self.assertEqual(organ, "ALL")
 
-    def test_celltype_maps_to_celltype_manual(self):
-        self.assertEqual(resolve_celltype_source_column(), "celltype_manual")
+    def test_celltype_prefers_runtime_available_column(self):
+        self.assertEqual(resolve_celltype_source_column(["cell_type", "status"]), "cell_type")
+        self.assertEqual(resolve_celltype_source_column(["celltype_manual", "status"]), "celltype_manual")
 
 
 if __name__ == "__main__":

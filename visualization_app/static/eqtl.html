@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>scMR Viewer</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=20260411b">
+    <link rel="stylesheet" href="/static/css/style.css?v=20260416a">
     <script>
         (function () {
             try {
@@ -147,7 +147,11 @@
                 <header class="workspace-hero workspace-hero-tight">
                     <div class="hero-copy">
                         <p class="eyebrow">Result Review</p>
-                        <h2>Review the ranked MR table, then open a gene.</h2>
+                        <h2 id="results-title">
+                            <span class="results-title-line">Review the</span>
+                            <span class="results-title-line">ranked MR table,</span>
+                            <span class="results-title-line">then open a gene.</span>
+                        </h2>
                         <p id="query-summary" class="workspace-copy"></p>
                     </div>
                     <div class="workspace-actions">
@@ -203,7 +207,7 @@
                                         <th>pleiotropy_pval</th>
                                         <th>mrpresso_pval</th>
                                         <th>nsnp</th>
-                                        <th>Outcome</th>
+                                        <th>NEN Cancer Type</th>
                                     </tr>
                                 </thead>
                                 <tbody id="results-table-body"></tbody>
@@ -227,6 +231,9 @@
                     <p class="workspace-copy figure-intro-copy">
                         Double-click any figure to enlarge it. Each card provides both PNG and PDF downloads. The forest plot and heatmap share the same default 12-gene view, while the volcano plot shows Beta against significance and can accent selected targets.
                     </p>
+                    <p class="workspace-copy figure-intro-copy figure-intro-copy-secondary">
+                        In the sensitivity heatmap, values below <code>0.05</code> now use one highlighted swatch and values from <code>0.05</code> to <code>1</code> follow the continuous red-to-blue scale shown in the legend.
+                    </p>
                 </article>
 
                 <section class="results-figure-grid">
@@ -234,7 +241,7 @@
                         <div class="card-head">
                             <div>
                                 <p class="eyebrow">Volcano</p>
-                                <h3>Effect size vs significance</h3>
+                                <h3>MR Volcano Plot</h3>
                             </div>
                             <div class="download-pair">
                                 <a id="volcano-download-png" class="inline-link" href="#" download>PNG</a>
@@ -247,9 +254,6 @@
                         </div>
                         <div class="figure-controls">
                             <div class="figure-controls-copy">
-                                <p class="forest-note">
-                                    Highlight genes from the current MR table with a dedicated accent color. The volcano plot keeps every filtered gene and labels the top significant positive and negative genes.
-                                </p>
                                 <p class="forest-example">Example: TP53, EGFR, RET</p>
                             </div>
                             <label class="control-block figure-control-block" for="volcano-gene-input">
@@ -287,9 +291,6 @@
                         </div>
                         <div class="figure-controls">
                             <div class="figure-controls-copy">
-                                <p class="forest-note">
-                                    The point color marks whether FDR is below 0.05, while each row tint shows whether the odds ratio is above 1. Enter a comma-separated gene list to focus both the forest plot and the sensitivity analysis on specific targets.
-                                </p>
                                 <p class="forest-example">Example: TP53, EGFR, RET</p>
                             </div>
                             <label class="control-block figure-control-block" for="forest-gene-input">
@@ -327,9 +328,6 @@
                         </div>
                         <div class="figure-controls">
                             <div class="figure-controls-copy">
-                                <p class="forest-note">
-                                    This panel mirrors the forest plot gene scope. The heatmap separates significance from robustness: P and FDR use a graded scale, while heterogeneity, MR Egger, and MR-PRESSO use pass, caution, and fail states.
-                                </p>
                                 <p class="forest-example">Default sync: forest selection drives this panel</p>
                             </div>
                             <label class="control-block figure-control-block" for="heatmap-gene-input">
@@ -361,8 +359,6 @@
                     </div>
                     <div class="workspace-actions">
                         <button id="back-to-results" class="ghost-btn" type="button">Back To Results</button>
-                        <a id="export-png" class="ghost-btn" href="#" download>Save PNG</a>
-                        <a id="export-pdf" class="ghost-btn" href="#" download>Save PDF</a>
                     </div>
                 </header>
 
@@ -371,23 +367,44 @@
                         <div class="card-head">
                             <div>
                                 <p class="eyebrow">Context Filters</p>
-                                <h3>Atlas evidence scope</h3>
+                                <h3>Atlas Feature Selection Scope</h3>
                             </div>
                             <div id="gene-meta-pills" class="meta-pills"></div>
                         </div>
 
-                        <div class="filter-grid compact">
-                            <label class="control-block">
+                        <div class="filter-grid compact gene-filter-grid">
+                            <label class="control-block multi-select-block">
                                 <span>Organ</span>
                                 <select id="gene-organ-filter"></select>
+                                <div class="multi-select-toolbar">
+                                    <div id="gene-organ-selected" class="multi-select-pool" aria-live="polite"></div>
+                                    <div class="multi-select-actions">
+                                        <button id="gene-organ-apply" class="ghost-btn multi-select-apply" type="button">Apply Organ</button>
+                                        <button id="gene-organ-reset" class="ghost-btn multi-select-reset" type="button">Reset Organ</button>
+                                    </div>
+                                </div>
                             </label>
-                            <label class="control-block">
-                                <span>Condition Group</span>
-                                <select id="gene-condition-filter"></select>
+                            <label class="control-block multi-select-block">
+                                <span>Status</span>
+                                <select id="gene-status-filter"></select>
+                                <div class="multi-select-toolbar">
+                                    <div id="gene-status-selected" class="multi-select-pool" aria-live="polite"></div>
+                                    <div class="multi-select-actions">
+                                        <button id="gene-status-apply" class="ghost-btn multi-select-apply" type="button">Apply Status</button>
+                                        <button id="gene-status-reset" class="ghost-btn multi-select-reset" type="button">Reset Status</button>
+                                    </div>
+                                </div>
                             </label>
-                            <label class="control-block">
+                            <label class="control-block multi-select-block">
                                 <span>Celltype</span>
                                 <select id="gene-celltype-filter"></select>
+                                <div class="multi-select-toolbar">
+                                    <div id="gene-celltype-selected" class="multi-select-pool" aria-live="polite"></div>
+                                    <div class="multi-select-actions">
+                                        <button id="gene-celltype-apply" class="ghost-btn multi-select-apply" type="button">Apply Celltype</button>
+                                        <button id="gene-celltype-reset" class="ghost-btn multi-select-reset" type="button">Reset Celltype</button>
+                                    </div>
+                                </div>
                             </label>
                         </div>
 
@@ -398,25 +415,44 @@
                         <div class="card-head">
                             <div>
                                 <p class="eyebrow">Board</p>
-                                <h3>Four linked plot views.</h3>
+                                <h3>Selected Atlas Features</h3>
                             </div>
                         </div>
                         <p class="workspace-copy">
-                            All four plots follow the same current filters and export state.
+                            The current panel set summarizes the selected gene and atlas-level feature annotations under the active context filters.
                         </p>
                         <div class="mini-metrics">
-                            <span class="meta-pill" id="gene-current-organ">Organ: ALL</span>
-                            <span class="meta-pill" id="gene-current-filters">Condition / Celltype: Any</span>
+                            <span class="meta-pill" id="gene-current-organ">Organ: Any</span>
+                            <span class="meta-pill" id="gene-current-status">Status: Any</span>
+                            <span class="meta-pill" id="gene-current-celltype">Celltype: Any</span>
                         </div>
                     </aside>
                 </div>
+
+                <article class="section-card figure-intro-card gene-figure-intro-card">
+                    <div class="card-head">
+                        <div>
+                            <p class="eyebrow">Figure Panel</p>
+                            <h3>Single-cell evidence views for the active gene</h3>
+                        </div>
+                    </div>
+                    <p class="workspace-copy figure-intro-copy">
+                        Double-click any figure to enlarge it. Each card provides both PNG and PDF downloads.
+                    </p>
+                    <p class="workspace-copy figure-intro-copy figure-intro-copy-secondary">
+                        Status Comparison follows the current organ and celltype filters only, and defaults to no additional filtering.
+                    </p>
+                </article>
 
                 <section class="canvas-grid">
                     <article class="section-card canvas-card canvas-card-feature">
                         <div class="card-head">
                             <div>
-                                <p class="eyebrow">Plot A</p>
                                 <h3>Feature Plot</h3>
+                            </div>
+                            <div class="download-pair">
+                                <a id="gene-feature-download-png" class="inline-link" href="#" download>PNG</a>
+                                <a id="gene-feature-download-pdf" class="inline-link" href="#" download>PDF</a>
                             </div>
                         </div>
                         <div class="media-frame is-loading" data-media-frame>
@@ -428,8 +464,11 @@
                     <article class="section-card canvas-card">
                         <div class="card-head">
                             <div>
-                                <p class="eyebrow">Plot B</p>
                                 <h3>Expression Density</h3>
+                            </div>
+                            <div class="download-pair">
+                                <a id="gene-density-download-png" class="inline-link" href="#" download>PNG</a>
+                                <a id="gene-density-download-pdf" class="inline-link" href="#" download>PDF</a>
                             </div>
                         </div>
                         <div class="media-frame is-loading" data-media-frame>
@@ -441,8 +480,11 @@
                     <article class="section-card canvas-card">
                         <div class="card-head">
                             <div>
-                                <p class="eyebrow">Plot C</p>
                                 <h3>Organ View</h3>
+                            </div>
+                            <div class="download-pair">
+                                <a id="gene-organ-download-png" class="inline-link" href="#" download>PNG</a>
+                                <a id="gene-organ-download-pdf" class="inline-link" href="#" download>PDF</a>
                             </div>
                         </div>
                         <div class="media-frame is-loading" data-media-frame>
@@ -454,13 +496,48 @@
                     <article class="section-card canvas-card">
                         <div class="card-head">
                             <div>
-                                <p class="eyebrow">Plot D</p>
+                                <h3>Status View</h3>
+                            </div>
+                            <div class="download-pair">
+                                <a id="gene-status-download-png" class="inline-link" href="#" download>PNG</a>
+                                <a id="gene-status-download-pdf" class="inline-link" href="#" download>PDF</a>
+                            </div>
+                        </div>
+                        <div class="media-frame is-loading" data-media-frame>
+                            <div class="media-loader"><span></span></div>
+                            <img id="gene-status-image" alt="Status view">
+                        </div>
+                    </article>
+
+                    <article class="section-card canvas-card">
+                        <div class="card-head">
+                            <div>
                                 <h3>Celltype View</h3>
+                            </div>
+                            <div class="download-pair">
+                                <a id="gene-celltype-download-png" class="inline-link" href="#" download>PNG</a>
+                                <a id="gene-celltype-download-pdf" class="inline-link" href="#" download>PDF</a>
                             </div>
                         </div>
                         <div class="media-frame is-loading" data-media-frame>
                             <div class="media-loader"><span></span></div>
                             <img id="gene-celltype-image" alt="Celltype view">
+                        </div>
+                    </article>
+
+                    <article class="section-card canvas-card">
+                        <div class="card-head">
+                            <div>
+                                <h3>Status Comparison</h3>
+                            </div>
+                            <div class="download-pair">
+                                <a id="gene-status-compare-download-png" class="inline-link" href="#" download>PNG</a>
+                                <a id="gene-status-compare-download-pdf" class="inline-link" href="#" download>PDF</a>
+                            </div>
+                        </div>
+                        <div class="media-frame is-loading" data-media-frame>
+                            <div class="media-loader"><span></span></div>
+                            <img id="gene-status-compare-image" alt="Status comparison view">
                         </div>
                     </article>
                 </section>
@@ -478,6 +555,6 @@
     </div>
     <script src="/static/js/theme.js?v=20260411b"></script>
     <script src="/static/vendor/gsap.min.js?v=20260410a"></script>
-    <script src="/static/js/app.js?v=20260410a"></script>
+    <script src="/static/js/app.js?v=20260509a"></script>
 </body>
 </html>

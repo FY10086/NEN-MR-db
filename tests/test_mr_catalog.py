@@ -5,7 +5,9 @@ from pathlib import Path
 
 from visualization_app.backend.mr_catalog import (
     MRCatalog,
+    TraitMRCatalog,
     build_dataset_display_name,
+    canonical_cancer_label,
     discover_methods,
 )
 
@@ -55,6 +57,82 @@ class MRMethodAndFilterTests(unittest.TestCase):
         self.assertEqual(result["row_count"], 1)
         self.assertEqual(result["rows"][0]["gene"], "RET")
         self.assertEqual(result["rows"][0]["method"], "Weighted median")
+
+
+class TraitMRNormalizationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmpdir.name)
+        self.dataset_path = self.root / "GCST004746_Lung_cancer_-6.csv"
+        rows = [
+            [
+                "Lung_cancer",
+                "C3_SCLC_EXALLC",
+                "Lung_cancer -> C3_SCLC_EXALLC",
+                "Inverse variance weighted",
+                0.003,
+                0.02,
+                0.31,
+                0.20,
+                0.12,
+                0.48,
+            ],
+            [
+                "AB1_ACTINOMYCOSIS",
+                "Lung_cancer",
+                "AB1_ACTINOMYCOSIS -> Lung_cancer",
+                "Weighted median",
+                0.020,
+                0.03,
+                0.52,
+                0.24,
+                0.16,
+                0.61,
+            ],
+        ]
+        with self.dataset_path.open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(
+                [
+                    "exposure",
+                    "outcome",
+                    "direction",
+                    "method",
+                    "pval",
+                    "fdr",
+                    "or",
+                    "or_lci95",
+                    "or_uci95",
+                    "beta",
+                ]
+            )
+            writer.writerows(rows)
+
+    def tearDown(self):
+        self.tmpdir.cleanup()
+
+    def test_canonical_cancer_label_normalizes_dataset_and_trait_tokens(self):
+        self.assertEqual(canonical_cancer_label("Lung_cancer_African_American"), "LUNG_CANCER")
+        self.assertEqual(canonical_cancer_label("C3_COLORECTAL_NEUROENDO_EXALLC"), "COLORECTAL_CANCER")
+
+    def test_trait_query_adds_feature_and_nen_labels(self):
+        catalog = TraitMRCatalog(self.root)
+        result = catalog.query_dataset(
+            "GCST004746_Lung_cancer",
+            significance_mode="none",
+            significance_threshold=None,
+            methods=["ALL"],
+            iv_strength="-6",
+        )
+        self.assertEqual(result["row_count"], 2)
+        first, second = result["rows"]
+        self.assertEqual(first["feature"], "SCLC_EXALLC")
+        self.assertEqual(first["direction"], "LUNG_CANCER -> SCLC_EXALLC")
+        self.assertEqual(first["nen_cancer_type"], "LUNG_CANCER")
+        self.assertEqual(first["nen_role"], "exposure")
+        self.assertEqual(second["feature"], "ACTINOMYCOSIS")
+        self.assertEqual(second["direction"], "ACTINOMYCOSIS -> LUNG_CANCER")
+        self.assertEqual(second["nen_role"], "outcome")
 
 
 if __name__ == "__main__":

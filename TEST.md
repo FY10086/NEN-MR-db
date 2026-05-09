@@ -8,7 +8,9 @@ This file records the minimum reproducible checks for the runnable MVP milestone
 conda activate spatial
 cd /home/charles/MR/visualization
 export SCMR_RESULTS_ROOT=/home/charles/MR/MR_analysis/results
+export SCMR_TRAIT_RESULTS_ROOT=/home/charles/MR/MR_analysis/results/双病
 export SCMR_H5AD_PATH=/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad
+export SCMR_FONT_THEME=times
 ```
 
 ## 1. Unit Tests
@@ -19,7 +21,7 @@ python3 -m unittest discover -s tests -v
 
 Expected:
 - all tests pass
-- current total is `20 tests`
+- current total is `25 tests`
 
 ## 2. CLI Help Check
 
@@ -50,6 +52,20 @@ python3 visualization_app/run.py --host 127.0.0.1 --port 18080
 Expected:
 - service starts without traceback
 - `/health` returns `status=ok`
+
+## 3.5 Deployment Asset Smoke
+
+```bash
+cd /home/charles/MR/visualization
+python3 visualization_app/run.py --help
+bash scripts/install_systemd_service.sh --help
+systemd-analyze verify deploy/systemd/scmr-visualization.service
+```
+
+Expected:
+- `run.py --help` still exits successfully
+- `install_systemd_service.sh` is present and executable by `bash`
+- the systemd unit verifies without syntax errors
 
 ## 4. Health Check
 
@@ -107,6 +123,7 @@ ls -lh /tmp/mr_forest.png /tmp/mr_robustness.png /tmp/mr_results.xlsx /tmp/gene_
 
 Expected:
 - all files are created and non-empty
+- the single-cell Organ, Status, and Celltype panels render categorical colors through `ggsci::scale_color_d3("category20", na.value = "grey80")`
 
 ## 7. Contract Check
 
@@ -121,15 +138,17 @@ with urllib.request.urlopen(
 ) as r:
     payload = json.load(r)
 assert payload["default_organ"] == "ALL"
-assert payload["celltype_source_column"] == "celltype_manual"
-print(payload["condition_group_options"])
+assert "Natural killer cell" not in payload["celltype_options"]
+assert "CD8 T cell" in payload["celltype_options"]
+print(payload["status_options"])
 print(payload["celltype_options"][:5])
 PY
 ```
 
 Expected:
 - `default_organ == ALL`
-- `celltype_source_column == celltype_manual`
+- `celltype_options` contains `CD8 T cell`
+- `celltype_options` does not contain `Natural killer cell`
 
 ## 8. Frontend Contract Smoke
 
@@ -144,6 +163,7 @@ Expected:
 - portal-family pages expose a shared full-width top navigation with `NEN-MRdb` on the left and menu items on the right
 - about page contract includes the project statistics, contacts, and news sections without requiring a duplicated intro hero
 - layout includes homepage navigation plus split views and pagination controls
+- the volcano card heading includes `MR Volcano Plot`
 - the forest card heading includes `MR Forest Plot`
 - rebuilt UI still preserves the same core DOM ids used by the current SPA script
 
@@ -151,31 +171,39 @@ Expected:
 
 After opening `/eqtl` in the browser:
 - click one dataset card inside `Available MR result sets`
+- confirm the single-cell status chip reads `SC Data +` for datasets with single-cell data and `SC Data -` otherwise
 - confirm the left `MR Dataset` select changes to the same dataset
 - confirm the clicked card switches to a clearer highlighted background and the footer chip reads `Selected`
 - switch datasets again and confirm the previous card drops back to the normal state
 
-## 8.6 Figure Card Alignment And Forest Encoding Smoke
+## 8.6 Figure Card Alignment And MR Figure Encoding Smoke
 
 After running `Run MR Query` on `/eqtl`:
 - confirm the forest card and heatmap card occupy the same on-page image-card height as the volcano card before any lightbox enlargement
+- confirm the volcano panel heading reads `MR Volcano Plot`
 - confirm the forest panel heading reads `MR Forest Plot`
 - confirm the generated forest plot itself does not show a subtitle line under the title
+- confirm the `Highlighted Genes` / `Selected Genes` labels sit on one horizontal baseline across all three cards
+- confirm the three gene input boxes also sit on one horizontal baseline across all three cards
 - confirm the forest point markers use only two colors for `FDR < 0.05` vs `FDR >= 0.05`, with red for significant points and gray otherwise
 - confirm the forest row backgrounds use only two non-red/non-gray colors for `OR > 1` vs `OR <= 1`
 - confirm the heatmap card heading reads `MR Sensitivity Analysis`
 - confirm the generated heatmap itself does not show a subtitle line under the title
-- confirm the heatmap includes an upper-right `Interpretive Caution` legend with a darker gray swatch and a short cautionary note
-- confirm `P` and `FDR` cells turn gray when the value is greater than `0.05`
-- confirm `Heterogeneity`, `MR Egger`, and `MR-PRESSO` cells turn gray when the value is less than `0.05`
-- confirm the five metrics otherwise use five distinct non-gray colors with larger text similar to the volcano plot
+- confirm the heatmap no longer shows any `Data in the...` helper subtitle text near the title area
+- confirm the heatmap legend sits on the right side of the full heatmap body
+- confirm the legend includes a highlighted swatch labeled `p<0.05`
+- confirm the heatmap no longer includes `P` or `FDR` columns
+- confirm `Heterogeneity`, `MR Egger`, and `MR-PRESSO` cells use the highlighted swatch when the value is less than `0.05`
+- confirm `Heterogeneity`, `MR Egger`, and `MR-PRESSO` cells from `0.05` to `1` follow a red `1` to white to blue `0.05` gradient
+- confirm the `1` and `0.05` labels sit to the right of the color bar instead of above or below it
+- confirm all heatmap numeric labels use one consistent dark text color with larger typography
 
 ## 8.7 Font Consistency Smoke
 
 After opening `/`, `/eqtl`, `/about`, and `/trait-mr` in the browser:
-- confirm navigation, headings, body copy, buttons, labels, and cards all use one consistent sans-serif font family
-- confirm the page no longer mixes Times-style serif text with other UI fonts
-- after generating forest, volcano, and heatmap figures on `/eqtl`, confirm the plot text matches the same sans-serif visual direction as the surrounding page
+- confirm navigation, headings, body copy, buttons, labels, and cards all use one consistent Times-style serif font family
+- confirm the page no longer mixes sans-serif UI text with Times-style serif text
+- after generating forest, volcano, and heatmap figures on `/eqtl`, confirm the plot text matches the same Times-style visual direction as the surrounding page
 
 ## 9. Portal Route Smoke
 
@@ -190,4 +218,79 @@ Expected:
 - `/` returns the `NEN-MRdb` navigation homepage
 - `/eqtl` returns the existing MR workspace page
 - `/about` returns the project introduction page
-- `/trait-mr` returns the placeholder bidirectional trait MR page
+- `/trait-mr` returns the active bidirectional MR workspace page
+
+## 10. Bidirectional MR API Smoke
+
+```bash
+python3 - <<'PY'
+import json
+import urllib.request
+
+body = json.dumps({
+    "dataset_id": "GCST004746_Lung_cancer",
+    "iv_strength": "-6",
+    "significance_mode": "fdr",
+    "significance_threshold": 0.05,
+    "methods": ["ALL"],
+}).encode()
+req = urllib.request.Request(
+    "http://127.0.0.1:18080/api/trait-mr/query",
+    data=body,
+    headers={"Content-Type": "application/json"},
+)
+with urllib.request.urlopen(req, timeout=60) as r:
+    payload = json.load(r)
+print(payload["dataset_id"], payload["iv_strength"], payload["row_count"])
+print(payload["rows"][0]["direction"], payload["rows"][0]["method"])
+PY
+```
+
+Expected:
+- query succeeds against `/home/charles/MR/MR_analysis/results/双病`
+- the response resolves the selected dataset family plus the chosen `-6` or `-8` instrument file
+- `direction` is present in the returned rows and the figure/export hrefs include `iv_strength`
+
+## 11. Bidirectional MR Frontend Smoke
+
+After opening `/trait-mr` in the browser:
+- confirm the left rail contains only `Search` and `Results`
+- confirm the sidebar includes `MR Dataset`, `Instrument Threshold`, `Significance`, `Threshold`, and `MR Methods`
+- switch `Instrument Threshold` between `10^-6` and `10^-8` and confirm the snapshot panel updates
+- run a query and confirm the results table shows `Direction` and `Outcome` columns instead of the eQTL gene link column
+- confirm the volcano, forest, and heatmap cards load without opening a gene view
+- if one figure takes too long to render with `Rscript`, confirm the page still recovers with a PNG rendered by the PIL fallback instead of leaving the remaining panels permanently loading
+- confirm the server no longer logs the trait forest `falling back to PIL renderer` warning during the normal `/trait-mr` forest and heatmap render path, so the exported figure is coming from the R renderer again
+
+## 12. systemd Persistent Service Smoke
+
+Run on the Linux host with `sudo`:
+
+```bash
+cd /home/charles/MR/visualization
+bash scripts/install_systemd_service.sh
+sudo systemctl is-enabled scmr-visualization.service
+sudo systemctl status --no-pager scmr-visualization.service
+curl -fsS http://127.0.0.1:18080/health
+```
+
+Expected:
+- the unit installs to `/etc/systemd/system/scmr-visualization.service`
+- the environment file installs to `/etc/default/scmr-visualization`
+- `systemctl is-enabled` returns `enabled`
+- the service is `active (running)`
+- `/health` returns `status: ok`
+
+## 13. Temporary Public Access Smoke
+
+From another computer on the public internet:
+
+```bash
+curl -I "http://<server-public-ip>:18080/"
+curl -I "http://<server-public-ip>:18080/eqtl"
+curl -I "http://<server-public-ip>:18080/trait-mr"
+```
+
+Expected:
+- each route returns an HTTP success status
+- the browser can load the portal, eQTL workspace, and trait MR workspace over the public IP

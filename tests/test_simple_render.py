@@ -1,11 +1,14 @@
 import io
+import subprocess
 import unittest
 from typing import Tuple
+from unittest import mock
 
 import numpy as np
 import pandas as pd
 from PIL import Image
 
+from visualization_app.backend import render_core
 from visualization_app.backend.mr_render import (
     _forest_point_color,
     _heatmap_cell_style,
@@ -20,6 +23,9 @@ from visualization_app.backend.single_cell_render import (
     render_categorical_plot_png,
     render_expression_density_png,
     render_feature_plot_png,
+    render_single_cell_density_figure,
+    render_single_cell_feature_figure,
+    render_single_cell_status_compare_figure,
 )
 
 
@@ -90,14 +96,21 @@ class SimpleRenderTests(unittest.TestCase):
         self.assertEqual(_forest_point_color(rows["NSLOW"]), "#9aa0a6")
         self.assertNotEqual(_forest_point_color(rows["SIGLOW"]), _forest_point_color(rows["NSLOW"]))
 
-    def test_heatmap_cell_style_uses_grey_threshold_rules(self):
+    def test_heatmap_cell_style_keeps_mr_threshold_failures_grey(self):
         self.assertEqual(_heatmap_cell_style("pval", 0.20)[0], "#a8adb3")
         self.assertEqual(_heatmap_cell_style("fdr", 0.30)[0], "#a8adb3")
-        self.assertEqual(_heatmap_cell_style("heterogeneity_pval", 0.01)[0], "#a8adb3")
-        self.assertEqual(_heatmap_cell_style("pleiotropy_pval", 0.02)[0], "#a8adb3")
-        self.assertEqual(_heatmap_cell_style("mrpresso_pval", 0.03)[0], "#a8adb3")
         self.assertNotEqual(_heatmap_cell_style("pval", 0.01)[0], "#a8adb3")
-        self.assertNotEqual(_heatmap_cell_style("heterogeneity_pval", 0.40)[0], "#a8adb3")
+        self.assertNotEqual(_heatmap_cell_style("fdr", 0.01)[0], "#a8adb3")
+
+    def test_heatmap_robustness_values_below_point_zero_five_use_highlight_fill(self):
+        self.assertEqual(_heatmap_cell_style("heterogeneity_pval", 0.01)[0], "#ccb28a")
+        self.assertEqual(_heatmap_cell_style("pleiotropy_pval", 0.02)[0], "#ccb28a")
+        self.assertEqual(_heatmap_cell_style("mrpresso_pval", 0.03)[0], "#ccb28a")
+
+    def test_heatmap_robustness_values_above_point_zero_five_use_continuous_scale(self):
+        self.assertNotEqual(_heatmap_cell_style("heterogeneity_pval", 0.07)[0], "#ccb28a")
+        self.assertNotEqual(_heatmap_cell_style("heterogeneity_pval", 0.07)[0], "#a8adb3")
+        self.assertNotEqual(_heatmap_cell_style("heterogeneity_pval", 0.40)[0], "#ccb28a")
 
     def test_mr_robustness_png_is_valid(self):
         payload = render_mr_robustness_png(self.mr_frame, width=800, height=360)
@@ -106,6 +119,48 @@ class SimpleRenderTests(unittest.TestCase):
     def test_mr_heatmap_png_is_valid(self):
         payload = render_mr_heatmap_png(self.mr_frame, width=900, height=540, genes=["RET", "ALK"])
         self.assert_png(payload, (900, 540))
+
+    def test_mr_forest_png_falls_back_when_r_renderer_times_out(self):
+        with mock.patch(
+            "visualization_app.backend.render_core.subprocess.run",
+            side_effect=subprocess.TimeoutExpired(cmd=["Rscript"], timeout=8),
+        ):
+            payload = render_mr_forest_png(self.mr_frame, width=800, height=480)
+        self.assert_png(payload, (800, 480))
+
+    def test_mr_heatmap_png_falls_back_when_r_renderer_times_out(self):
+        with mock.patch(
+            "visualization_app.backend.render_core.subprocess.run",
+            side_effect=subprocess.TimeoutExpired(cmd=["Rscript"], timeout=8),
+        ):
+            payload = render_mr_heatmap_png(self.mr_frame, width=900, height=540, genes=["RET", "ALK"])
+        self.assert_png(payload, (900, 540))
+
+    def test_render_r_figure_uses_temp_script_file(self):
+        export = pd.DataFrame([{"value": 1}])
+
+        def fake_run(cmd, **kwargs):
+            self.assertEqual(cmd[0], "Rscript")
+            self.assertTrue(cmd[1].endswith(".R"))
+            self.assertNotEqual(cmd[1], "-e")
+            with open(cmd[1], "r", encoding="utf-8") as handle:
+                self.assertIn("cat('ok')", handle.read())
+            with open(cmd[3], "wb") as handle:
+                handle.write(b"fake-image")
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        with mock.patch("visualization_app.backend.render_core.subprocess.run", side_effect=fake_run):
+            payload = render_core._render_r_figure(
+                export,
+                "cat('ok')\n",
+                width=200,
+                height=100,
+                fmt="png",
+                title="Title",
+                subtitle="",
+                prefix="test_r_render_",
+            )
+        self.assertEqual(payload, b"fake-image")
 
     def test_select_robustness_rows_limits_to_top_signal(self):
         frame = pd.DataFrame(
@@ -127,6 +182,28 @@ class SimpleRenderTests(unittest.TestCase):
         payload = render_expression_density_png(self.coords, self.expression, width=600, height=600)
         self.assert_png(payload, (600, 600))
 
+    def test_single_cell_feature_figure_is_valid(self):
+        frame = pd.DataFrame(
+            {
+                "umap_1": self.coords[:, 0],
+                "umap_2": self.coords[:, 1],
+                "expression": self.expression,
+            }
+        )
+        payload = render_single_cell_feature_figure(frame, gene="RET", width=640, height=480)
+        self.assert_png(payload, (640, 480))
+
+    def test_single_cell_density_figure_is_valid(self):
+        frame = pd.DataFrame(
+            {
+                "umap_1": self.coords[:, 0],
+                "umap_2": self.coords[:, 1],
+                "expression": self.expression,
+            }
+        )
+        payload = render_single_cell_density_figure(frame, gene="RET", width=640, height=480)
+        self.assert_png(payload, (640, 480))
+
     def test_categorical_plot_png_includes_legend(self):
         payload = render_categorical_plot_png(
             self.clustered_coords,
@@ -142,6 +219,50 @@ class SimpleRenderTests(unittest.TestCase):
         colors = legend_crop.getcolors(maxcolors=1000000)
         self.assertIsNotNone(colors)
         self.assertGreater(len(colors), 3)
+
+    def test_selected_categorical_figure_is_valid(self):
+        frame = pd.DataFrame(
+            [
+                {"umap_1": 0.0, "umap_2": 0.0, "organ": "Lung"},
+                {"umap_1": 0.2, "umap_2": 0.1, "organ": "Lung"},
+                {"umap_1": 0.4, "umap_2": 0.3, "organ": "Lung"},
+            ]
+        )
+        from visualization_app.backend.single_cell_render import render_single_cell_categorical_figure
+
+        payload = render_single_cell_categorical_figure(
+            frame,
+            group_key="organ",
+            group_label="Organ",
+            plot_title="Organ View",
+            selected_value="Lung",
+            width=920,
+            height=760,
+        )
+        image = Image.open(io.BytesIO(payload))
+        self.assertEqual(image.format, "PNG")
+        self.assertEqual(image.size[1], 760)
+        self.assertGreaterEqual(image.size[0], 919)
+        self.assertLessEqual(image.size[0], 920)
+
+    def test_status_compare_figure_is_valid(self):
+        frame = pd.DataFrame(
+            [
+                {"status": "Tumor", "expression": 8.0},
+                {"status": "Tumor", "expression": 6.4},
+                {"status": "Tumor", "expression": 0.0},
+                {"status": "Normal", "expression": 1.6},
+                {"status": "Normal", "expression": 0.8},
+                {"status": "Normal", "expression": 0.0},
+            ]
+        )
+        payload = render_single_cell_status_compare_figure(frame, gene="RET", width=920, height=760)
+        image = Image.open(io.BytesIO(payload))
+        self.assertEqual(image.format, "PNG")
+        self.assertEqual(image.size[1], 760)
+
+        self.assertGreaterEqual(image.size[0], 919)
+        self.assertLessEqual(image.size[0], 920)
 
     def assert_png(self, payload: bytes, size: Tuple[int, int]) -> None:
         image = Image.open(io.BytesIO(payload))

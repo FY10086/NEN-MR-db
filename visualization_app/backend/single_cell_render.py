@@ -10,7 +10,7 @@ from typing import Iterable, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from .simple_render import (
+from .render_core import (
     CELLTYPE_PALETTE,
     PALETTE,
     R_UI_FAMILY,
@@ -128,7 +128,6 @@ def render_single_cell_feature_figure(
         fmt <- args[[5]]
 
         suppressPackageStartupMessages(library(ggplot2))
-
         plot_data <- read.csv(data_path, stringsAsFactors = FALSE)
 
         save_plot <- function(plot_object) {
@@ -160,6 +159,9 @@ def render_single_cell_feature_figure(
               axis.title = element_text(colour = "#1f2933", face = "bold"),
               legend.title = element_text(face = "bold"),
               legend.text = element_text(colour = "#364152"),
+              legend.box.margin = margin(t = 0, r = 0, b = 0, l = 20),
+              legend.margin = margin(t = 0, r = 0, b = 0, l = 8),
+              plot.margin = margin(t = 10, r = 38, b = 10, l = 14),
               panel.border = element_blank()
             )
         }
@@ -246,10 +248,9 @@ def render_single_cell_categorical_figure(
     fmt: str = "png",
 ) -> bytes:
     export = frame.loc[:, ["umap_1", "umap_2", group_key] + (["is_selected"] if "is_selected" in frame.columns else [])].copy()
-    export, color_map = _attach_categorical_render_style(export, group_key=group_key, selected_value=selected_value)
+    export, _ = _attach_categorical_render_style(export, group_key=group_key, selected_value=selected_value)
     if "is_selected" in export.columns:
         export["is_selected"] = export["is_selected"].astype(int)
-    export["group_color"] = export["_group_color"]
     export["point_size"] = export["_point_size"]
     export["point_alpha"] = export["_point_alpha"]
     export["draw_order"] = export["_draw_order"]
@@ -282,35 +283,41 @@ def render_single_cell_categorical_figure(
           plot_data$group_value <- plot_data[["__GROUP_KEY__"]]
           plot_data <- plot_data[order(plot_data$draw_order), ]
           plot_data$group_value <- factor(plot_data$group_value, levels = unique(plot_data$group_value))
-          colour_values <- setNames(plot_data$group_color[match(levels(plot_data$group_value), plot_data$group_value)], levels(plot_data$group_value))
-
           if ("is_selected" %in% colnames(plot_data) && any(plot_data$is_selected)) {
             plot_data$is_selected <- plot_data$is_selected > 0
             bg <- subset(plot_data, !is_selected)
             fg <- subset(plot_data, is_selected)
-            fg_colour <- if (nrow(fg)) unique(fg$group_color)[1] else "#A50F15"
+            selected_label <- "__SELECTED_VALUE__"
+            fg$highlight_group <- selected_label
             title_label <- "__PLOT_TITLE__"
             p <- ggplot(plot_data, aes(x = umap_1, y = umap_2)) +
               geom_point(data = bg, aes(size = point_size, alpha = point_alpha), colour = "#d2d7dd", stroke = 0) +
-              geom_point(data = fg, aes(size = point_size, alpha = point_alpha), colour = fg_colour, stroke = 0) +
+              geom_point(data = fg, aes(size = point_size, alpha = point_alpha, colour = highlight_group), stroke = 0) +
+              ggsci::scale_color_d3("category20", na.value = "grey80", breaks = c(selected_label), labels = c(selected_label)) +
               scale_size_identity() +
               scale_alpha_identity() +
               coord_equal() +
-              labs(x = "UMAP 1", y = "UMAP 2", title = title_label) +
+              guides(colour = guide_legend(override.aes = list(size = 3.8, alpha = 1))) +
+              labs(x = "UMAP 1", y = "UMAP 2", title = title_label, colour = "__GROUP_LABEL__") +
               theme_minimal(base_size = 16, base_family = "__R_UI_FAMILY__") +
               theme(
                 text = element_text(family = "__R_UI_FAMILY__"),
-                plot.title = element_text(face = "bold", hjust = 0.5, colour = "#102033"),
+                plot.title = element_text(face = "bold", hjust = 0.5, colour = "#102033", size = 18),
                 panel.grid = element_blank(),
                 axis.line = element_line(colour = "#22303c", linewidth = 0.4),
                 axis.text = element_text(colour = "#1f2933"),
                 axis.title = element_text(colour = "#1f2933", face = "bold"),
+                legend.title = element_text(face = "bold"),
+                legend.text = element_text(colour = "#364152", size = 9.8),
+                legend.box.margin = margin(t = 0, r = 0, b = 0, l = 20),
+                legend.margin = margin(t = 0, r = 0, b = 0, l = 8),
+                plot.margin = margin(t = 10, r = 38, b = 10, l = 14),
                 panel.border = element_blank()
               )
           } else {
             p <- ggplot(plot_data, aes(x = umap_1, y = umap_2, colour = group_value)) +
               geom_point(aes(size = point_size, alpha = point_alpha), stroke = 0) +
-              scale_colour_manual(values = colour_values, na.value = "grey80") +
+              ggsci::scale_color_d3("category20", na.value = "grey80") +
               scale_size_identity() +
               scale_alpha_identity() +
               coord_equal() +
@@ -326,6 +333,9 @@ def render_single_cell_categorical_figure(
                 axis.title = element_text(colour = "#1f2933", face = "bold"),
                 legend.title = element_text(face = "bold"),
                 legend.text = element_text(colour = "#364152", size = 9.8),
+                legend.box.margin = margin(t = 0, r = 0, b = 0, l = 20),
+                legend.margin = margin(t = 0, r = 0, b = 0, l = 8),
+                plot.margin = margin(t = 10, r = 38, b = 10, l = 14),
                 panel.border = element_blank()
               )
           }
@@ -333,32 +343,7 @@ def render_single_cell_categorical_figure(
         save_plot(p)
         """
     ).replace("__R_UI_FAMILY__", R_UI_FAMILY).replace("__GROUP_KEY__", group_key).replace("__GROUP_LABEL__", group_label).replace("__SELECTED_VALUE__", selected_value or "").replace("__PLOT_TITLE__", plot_title)
-    try:
-        return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title="", subtitle="", prefix=f"scmr_sc_{group_key}_")
-    except subprocess.CalledProcessError as exc:
-        logger.warning("R categorical single-cell rendering failed, falling back to PIL renderer: %s", exc)
-        fallback_categories = export[group_key].tolist()
-        fallback_color_map = color_map
-        if selected_value and "is_selected" in export.columns and export["is_selected"].astype(bool).any():
-            selected_label = str(selected_value)
-            fallback_categories = np.where(export["is_selected"].astype(bool), selected_label, "Other").tolist()
-            fallback_color_map = {
-                "Other": "#d2d7dd",
-                selected_label: color_map.get(selected_label, "#A50F15"),
-            }
-        png_payload = render_categorical_plot_png(
-            export.loc[:, ["umap_1", "umap_2"]].to_numpy(dtype=float),
-            fallback_categories,
-            title=plot_title,
-            legend_title=group_label,
-            point_sizes=export["point_size"].tolist(),
-            point_alphas=export["point_alpha"].tolist(),
-            color_map=fallback_color_map,
-            draw_order=export["draw_order"].tolist(),
-            width=width,
-            height=height,
-        )
-        return png_payload if fmt == "png" else png_to_pdf_bytes(png_payload)
+    return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title="", subtitle="", prefix=f"scmr_sc_{group_key}_")
 
 
 def render_single_cell_status_compare_figure(
@@ -382,7 +367,7 @@ def render_single_cell_status_compare_figure(
 
         plot_data <- read.csv(data_path, stringsAsFactors = FALSE)
         plot_data <- subset(plot_data, !is.na(status) & status != "")
-        plot_data$expression_plot <- log1p(plot_data$expression)
+        plot_data$expression_plot <- pmax(log1p(pmax(plot_data$expression, 0)), 0)
 
         save_plot <- function(plot_object) {
           if (fmt == "pdf") {
@@ -397,17 +382,18 @@ def render_single_cell_status_compare_figure(
             annotate("text", x = 0, y = 0, label = "No status-stratified cells are available", family = "__R_UI_FAMILY__", size = 7, colour = "#64748b") +
             theme_void()
         } else {
-          plot_data$status <- factor(plot_data$status, levels = unique(plot_data$status))
+          preferred_levels <- c("Normal", "Tumor")
+          status_levels <- c(intersect(preferred_levels, unique(plot_data$status)), setdiff(unique(plot_data$status), preferred_levels))
+          plot_data$status <- factor(plot_data$status, levels = status_levels)
           status_levels <- levels(plot_data$status)
           set.seed(42)
           scale_fill_layer <- scale_fill_manual(values = c("Tumor" = "#e7b8ad", "Normal" = "#b7d6cf"))
           scale_colour_layer <- scale_colour_manual(values = c("Tumor" = "#8f3b2f", "Normal" = "#2f6f66"))
 
-          plot_data$expression_plot_smooth <- pmax(plot_data$expression_plot + rnorm(nrow(plot_data), mean = 0, sd = 0.018), 0)
           point_data <- do.call(
             rbind,
             lapply(split(plot_data, plot_data$status), function(df) {
-              df[sample(seq_len(nrow(df)), size = min(nrow(df), 900)), , drop = FALSE]
+              df[sample(seq_len(nrow(df)), size = min(nrow(df), 1200)), , drop = FALSE]
             })
           )
           summary_data <- do.call(
@@ -416,21 +402,35 @@ def render_single_cell_status_compare_figure(
               data.frame(
                 status = df$status[1],
                 mean_expr = mean(df$expression_plot, na.rm = TRUE),
+                median_expr = median(df$expression_plot, na.rm = TRUE),
                 detect_rate = mean(df$expression > 0, na.rm = TRUE)
               )
             })
           )
 
           expr_top <- max(plot_data$expression_plot, na.rm = TRUE)
-          expr_bottom <- quantile(plot_data$expression_plot, probs = 0.01, na.rm = TRUE)
+          expr_bottom <- 0
           expr_span <- max(expr_top - expr_bottom, 1e-6)
-          y_lower <- min(expr_bottom - 0.03 * expr_span, 0)
-          y_upper <- expr_top + 0.18 * expr_span + 0.16
-          summary_data$label_y <- y_upper - 0.08 * expr_span
+          y_lower <- 0
+          y_upper <- max(expr_top + 0.16 * expr_span + 0.18, 4.55)
+          axis_label_lookup <- setNames(
+            sprintf("%s\\nmed %.2f | exp %.0f%%", as.character(summary_data$status), summary_data$median_expr, summary_data$detect_rate * 100),
+            as.character(summary_data$status)
+          )
+          plot_data$status_axis <- factor(
+            as.character(plot_data$status),
+            levels = status_levels,
+            labels = unname(axis_label_lookup[status_levels])
+          )
+          point_data$status_axis <- factor(
+            as.character(point_data$status),
+            levels = status_levels,
+            labels = unname(axis_label_lookup[status_levels])
+          )
 
           annotation_label <- ""
-          annotation_y <- expr_top + 0.16 * expr_span
-          bracket_y <- expr_top + 0.10 * expr_span
+          annotation_y <- y_upper - 0.04
+          bracket_y <- y_upper - 0.17
           if (length(status_levels) == 2) {
             p_value <- tryCatch(wilcox.test(expression_plot ~ status, data = plot_data)$p.value, error = function(e) NA_real_)
             if (!is.na(p_value)) {
@@ -446,27 +446,29 @@ def render_single_cell_status_compare_figure(
             }
           }
 
-          p <- ggplot(plot_data, aes(x = status, y = expression_plot, fill = status, colour = status)) +
+          p <- ggplot(plot_data, aes(x = status_axis, y = expression_plot, fill = status, colour = status)) +
             geom_violin(
-              aes(y = expression_plot_smooth),
               trim = TRUE,
-              alpha = 0.32,
-              linewidth = 0.45,
-              width = 0.86,
-              scale = "width"
+              alpha = 0.52,
+              linewidth = 0.52,
+              width = 0.94,
+              scale = "width",
+              adjust = 1.05,
+              draw_quantiles = c(0.25, 0.5, 0.75)
             ) +
             geom_boxplot(
-              width = 0.16,
-              alpha = 0.72,
+              width = 0.14,
+              alpha = 0.78,
               outlier.shape = NA,
-              linewidth = 0.40,
+              linewidth = 0.42,
+              fill = "#f8f4ec",
               colour = "#243137"
             ) +
             geom_jitter(
               data = point_data,
-              width = 0.10,
-              size = 0.75,
-              alpha = 0.16,
+              width = 0.12,
+              size = 0.55,
+              alpha = 0.20,
               stroke = 0,
               inherit.aes = TRUE
             ) +
@@ -479,37 +481,30 @@ def render_single_cell_status_compare_figure(
               fill = "white",
               colour = "#102033"
             ) +
-            geom_text(
-              data = summary_data,
-              aes(x = status, y = label_y, label = sprintf("mean %.2f", mean_expr)),
-              inherit.aes = FALSE,
-              family = "__R_UI_FAMILY__",
-              fontface = "plain",
-              size = 3.0,
-              colour = "#364152"
-            ) +
             scale_fill_layer +
             scale_colour_layer +
             coord_cartesian(ylim = c(y_lower, y_upper), clip = "off") +
             labs(title = "__GENE__", x = "Status", y = "log1p(normalized expression)", fill = "Status") +
-            theme_bw(base_size = 16, base_family = "__R_UI_FAMILY__") +
+            theme_classic(base_size = 16, base_family = "__R_UI_FAMILY__") +
             theme(
               text = element_text(family = "__R_UI_FAMILY__"),
               plot.title = element_text(face = "bold", hjust = 0.5, colour = "#102033", size = 18),
-              axis.text = element_text(colour = "black"),
-              axis.title = element_text(colour = "black", face = "bold"),
+              axis.text = element_text(colour = "#102033"),
+              axis.text.x = element_text(margin = margin(t = 10), lineheight = 1.24, size = 11.2),
+              axis.title = element_text(colour = "#102033", face = "bold"),
               legend.position = "none",
               panel.grid.minor = element_blank(),
               panel.grid.major.x = element_blank(),
-              panel.grid.major.y = element_line(colour = "gray92", linewidth = 0.32),
-              strip.background = element_rect(fill = "gray95", colour = "gray82")
+              panel.grid.major.y = element_line(colour = "#ece7de", linewidth = 0.34),
+              axis.line = element_line(colour = "#22303c", linewidth = 0.42),
+              plot.margin = margin(t = 10, r = 18, b = 20, l = 14)
             )
           if (annotation_label != "") {
             p <- p +
-              annotate("segment", x = 1.25, xend = 1.25, y = bracket_y * 0.986, yend = bracket_y, linewidth = 0.4, colour = "#102033") +
-              annotate("segment", x = 1.25, xend = 1.75, y = bracket_y, yend = bracket_y, linewidth = 0.4, colour = "#102033") +
-              annotate("segment", x = 1.75, xend = 1.75, y = bracket_y * 0.986, yend = bracket_y, linewidth = 0.4, colour = "#102033") +
-              annotate("text", x = 1.5, y = annotation_y, label = annotation_label, family = "__R_UI_FAMILY__", fontface = "bold", size = 5.0, colour = "#102033")
+              annotate("segment", x = 1.25, xend = 1.25, y = bracket_y - 0.03 * expr_span, yend = bracket_y, linewidth = 0.42, colour = "#102033") +
+              annotate("segment", x = 1.25, xend = 1.75, y = bracket_y, yend = bracket_y, linewidth = 0.42, colour = "#102033") +
+              annotate("segment", x = 1.75, xend = 1.75, y = bracket_y - 0.03 * expr_span, yend = bracket_y, linewidth = 0.42, colour = "#102033") +
+              annotate("text", x = 1.5, y = annotation_y, label = annotation_label, family = "__R_UI_FAMILY__", fontface = "bold", size = 5.8, colour = "#102033")
           }
         }
         save_plot(p)
@@ -584,6 +579,8 @@ def _attach_categorical_render_style(frame: pd.DataFrame, group_key: str, select
     styled = frame.copy()
     styled[group_key] = styled[group_key].fillna("Unknown").astype(str)
     color_map = _categorical_color_map(styled[group_key].tolist(), group_key)
+    if selected_value and styled[group_key].nunique(dropna=False) == 1 and styled[group_key].iloc[0] == str(selected_value):
+        color_map = {str(selected_value): "#A50F15"}
     purity = _compute_local_category_purity(styled.loc[:, ["umap_1", "umap_2"]].to_numpy(dtype=float), styled[group_key].tolist())
     styled["_point_purity"] = purity
     styled["_group_color"] = styled[group_key].map(color_map)

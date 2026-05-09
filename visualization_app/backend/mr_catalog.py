@@ -1,16 +1,38 @@
-"""
-MR dataset discovery and query helpers for the visualization MVP.
-"""
+"""MR dataset discovery and query helpers for the visualization MVP."""
 from __future__ import annotations
 
 import math
+import re
+from collections import OrderedDict
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Set, Union
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Union
 
 import pandas as pd
 
 
 DEFAULT_METHOD_SOURCE = "eQTL_GCST004746_Lung_cancer.csv"
+DEFAULT_TRAIT_METHOD_SOURCE = "GCST004746_Lung_cancer_-6.csv"
+TRAIT_IV_PATTERN = re.compile(r"_(?P<iv>-?\d+)\.csv$", re.IGNORECASE)
+TRAIT_PREFIX_PATTERN = re.compile(r"^[A-Za-z]+\d+_")
+
+TRAIT_CANCER_TOKEN_MAP = {
+    "SCLC": "LUNG_CANCER",
+    "LUNG": "LUNG_CANCER",
+    "PANCREAS": "PANCREAS_CANCER",
+    "PANCREATIC": "PANCREAS_CANCER",
+    "STOMACH": "STOMACH_CANCER",
+    "GASTRIC": "STOMACH_CANCER",
+    "SMALL_INTESTINE": "SMALL_INTESTINE_CANCER",
+    "COLORECTAL": "COLORECTAL_CANCER",
+    "COLON": "COLORECTAL_CANCER",
+    "RECTAL": "COLORECTAL_CANCER",
+    "RECTUM": "COLORECTAL_CANCER",
+    "BREAST": "BREAST_CANCER",
+    "PROSTATE": "PROSTATE_CANCER",
+    "THYROID": "THYROID_CANCER",
+    "BLADDER": "BLADDER_CANCER",
+    "KIDNEY": "KIDNEY_CANCER",
+}
 
 
 def build_dataset_display_name(filename: str) -> str:
@@ -30,6 +52,97 @@ def build_dataset_display_name(filename: str) -> str:
     return f"GWAScatalog-{cancer_label}"
 
 
+def split_trait_dataset_filename(filename: str) -> tuple[str, str]:
+    match = TRAIT_IV_PATTERN.search(filename)
+    if not match:
+        return filename.replace(".csv", ""), ""
+    base = filename[: match.start()]
+    return base, match.group("iv")
+
+
+def build_trait_dataset_display_name(filename: str) -> str:
+    base_name, _ = split_trait_dataset_filename(filename)
+    if "Mix_cancer" in base_name:
+        return "Pan-cancer"
+    if "_cancer" in base_name:
+        return base_name.split("_", 1)[-1].replace("_cancer", "").replace("_", " ")
+    return base_name.replace("_", " ")
+
+
+def strip_trait_prefix(value: Any) -> str:
+    token = str(value or "").strip()
+    if not token:
+        return ""
+    return TRAIT_PREFIX_PATTERN.sub("", token)
+
+
+def canonical_cancer_label(value: Any) -> str:
+    token = strip_trait_prefix(value).upper()
+    if not token:
+        return ""
+    if "MIX_CANCER" in token or "PAN_CANCER" in token:
+        return "PAN_CANCER"
+    cancer_match = re.search(r"([A-Z]+(?:_[A-Z]+)*)_CANCER", token)
+    if cancer_match:
+        return f"{cancer_match.group(1)}_CANCER"
+    for needle, label in TRAIT_CANCER_TOKEN_MAP.items():
+        if needle in token:
+            return label
+    return ""
+
+
+def canonical_dataset_side_label(value: Any) -> str:
+    raw_token = str(value or "").strip().upper()
+    if not raw_token:
+        return ""
+    if "MIX_CANCER" in raw_token or "PAN_CANCER" in raw_token:
+        return "PAN_CANCER"
+    cancer_match = re.search(r"([A-Z]+(?:_[A-Z]+)*)_CANCER", raw_token)
+    if cancer_match:
+        return f"{cancer_match.group(1)}_CANCER"
+    return ""
+
+
+def normalize_trait_feature_label(value: Any) -> str:
+    token = strip_trait_prefix(value)
+    return token.strip().upper()
+
+
+def resolve_trait_feature(exposure: Any, outcome: Any, nen_label: str) -> str:
+    exposure_label = canonical_dataset_side_label(exposure)
+    outcome_label = canonical_dataset_side_label(outcome)
+    exposure_feature = normalize_trait_feature_label(exposure)
+    outcome_feature = normalize_trait_feature_label(outcome)
+    if nen_label:
+        if exposure_label == nen_label and outcome_feature:
+            return outcome_feature
+        if outcome_label == nen_label and exposure_feature:
+            return exposure_feature
+    if exposure_label and not outcome_label:
+        return outcome_feature
+    if outcome_label and not exposure_label:
+        return exposure_feature
+    return outcome_feature or exposure_feature
+
+
+def resolve_trait_nen_role(exposure: Any, outcome: Any, nen_label: str) -> str:
+    if not nen_label:
+        return ""
+    if canonical_dataset_side_label(exposure) == nen_label:
+        return "exposure"
+    if canonical_dataset_side_label(outcome) == nen_label:
+        return "outcome"
+    return ""
+
+
+def build_trait_direction(exposure: Any, outcome: Any) -> str:
+    exposure_label = canonical_dataset_side_label(exposure) or normalize_trait_feature_label(exposure)
+    outcome_label = canonical_dataset_side_label(outcome) or normalize_trait_feature_label(outcome)
+    if not exposure_label and not outcome_label:
+        return ""
+    return f"{exposure_label or '-'} -> {outcome_label or '-'}"
+
+
 def discover_methods(csv_path: Path) -> List[str]:
     table = pd.read_csv(csv_path, usecols=["method"])
     methods: List[str] = []
@@ -45,6 +158,14 @@ def default_organ_for_dataset(filename: str) -> Optional[str]:
     upper_name = filename.upper()
     if "MIX_CANCER" in upper_name:
         return "ALL"
+    if "C3_LUNG" in upper_name:
+        return "lung"
+    if "C3_PANCREAS" in upper_name:
+        return "pancreas"
+    if "C3_STOMACH" in upper_name:
+        return "stomach"
+    if "C3_SMALL_INTESTINE" in upper_name:
+        return "small_intestine"
     if "LUNG_CANCER" in upper_name:
         return "lung"
     if "PANCREAS" in upper_name:
@@ -56,13 +177,35 @@ def default_organ_for_dataset(filename: str) -> Optional[str]:
     return None
 
 
-def resolve_celltype_source_column() -> str:
-    return "celltype_manual"
+PREFERRED_CELLTYPE_COLUMNS: Sequence[str] = ("celltype", "cell_type", "celltype_manual")
+PREFERRED_STATUS_COLUMNS: Sequence[str] = ("status", "condition_group", "group", "organ_status")
+
+
+def resolve_celltype_source_column(columns: Optional[Iterable[str]] = None) -> str:
+    if columns is None:
+        return PREFERRED_CELLTYPE_COLUMNS[-1]
+    lookup = {str(column).strip().lower(): str(column) for column in columns}
+    for column in PREFERRED_CELLTYPE_COLUMNS:
+        if column in lookup:
+            return lookup[column]
+    return PREFERRED_CELLTYPE_COLUMNS[-1]
+
+
+def resolve_status_source_column(columns: Optional[Iterable[str]] = None) -> Optional[str]:
+    if columns is None:
+        return PREFERRED_STATUS_COLUMNS[0]
+    lookup = {str(column).strip().lower(): str(column) for column in columns}
+    for column in PREFERRED_STATUS_COLUMNS:
+        if column in lookup:
+            return lookup[column]
+    return None
 
 
 class MRCatalog:
     def __init__(self, results_root: Union[Path, str]):
         self.results_root = Path(results_root)
+        self._dataset_cache: OrderedDict[str, pd.DataFrame] = OrderedDict()
+        self._dataset_cache_limit = 12
 
     def list_datasets(self) -> List[Dict[str, str]]:
         datasets = []
@@ -88,21 +231,36 @@ class MRCatalog:
         significance_threshold: Optional[float],
         methods: Iterable[str],
     ) -> dict:
-        dataset_path = self.results_root / dataset_id
-        frame = pd.read_csv(dataset_path)
+        frame = self._load_dataset(dataset_id)
         filtered = self._apply_significance(frame, significance_mode, significance_threshold)
         filtered = self._apply_methods(filtered, methods)
         filtered = filtered.sort_values(by=["fdr", "pval"], ascending=[True, True], kind="mergesort")
-        rows = [
-            {key: self._sanitize_value(value) for key, value in row.items()}
-            for row in filtered.to_dict(orient="records")
-        ]
+        dataset_nen_label = canonical_cancer_label(dataset_id)
+        rows = []
+        for row in filtered.to_dict(orient="records"):
+            sanitized = {key: self._sanitize_value(value) for key, value in row.items()}
+            if "outcome" in sanitized:
+                sanitized["nen_cancer_type"] = canonical_cancer_label(sanitized.get("outcome")) or dataset_nen_label
+            rows.append(sanitized)
         return {
             "dataset_id": dataset_id,
             "row_count": len(rows),
             "rows": rows,
             "default_organ": default_organ_for_dataset(dataset_id),
         }
+
+    def _load_dataset(self, dataset_id: str) -> pd.DataFrame:
+        normalized = str(dataset_id).strip()
+        if normalized in self._dataset_cache:
+            cached = self._dataset_cache.pop(normalized)
+            self._dataset_cache[normalized] = cached
+            return cached
+        dataset_path = self.results_root / normalized
+        frame = pd.read_csv(dataset_path)
+        self._dataset_cache[normalized] = frame
+        while len(self._dataset_cache) > self._dataset_cache_limit:
+            self._dataset_cache.popitem(last=False)
+        return frame
 
     @staticmethod
     def _apply_significance(
@@ -133,3 +291,68 @@ class MRCatalog:
         if isinstance(value, float) and not math.isfinite(value):
             return None
         return value
+
+
+class TraitMRCatalog(MRCatalog):
+    def list_datasets(self) -> List[Dict[str, Any]]:
+        dataset_map: Dict[str, Dict[str, Any]] = {}
+        for csv_path in sorted(self.results_root.glob("*.csv")):
+            if csv_path.name.startswith("filter"):
+                continue
+            dataset_id, iv_strength = split_trait_dataset_filename(csv_path.name)
+            entry = dataset_map.setdefault(
+                dataset_id,
+                {
+                    "dataset_id": dataset_id,
+                    "display_name": build_trait_dataset_display_name(csv_path.name),
+                    "default_organ": default_organ_for_dataset(dataset_id) or "",
+                    "iv_strength_options": [],
+                    "dataset_files": {},
+                },
+            )
+            if iv_strength and iv_strength not in entry["iv_strength_options"]:
+                entry["iv_strength_options"].append(iv_strength)
+            entry["dataset_files"][iv_strength] = csv_path.name
+        datasets = list(dataset_map.values())
+        for dataset in datasets:
+            dataset["iv_strength_options"].sort(key=lambda value: int(value))
+        return datasets
+
+    def available_methods(self, source_filename: str = DEFAULT_TRAIT_METHOD_SOURCE) -> List[str]:
+        return discover_methods(self.results_root / source_filename)
+
+    def resolve_dataset_filename(self, dataset_id: str, iv_strength: Optional[str]) -> str:
+        normalized_dataset_id = (dataset_id or "").strip()
+        normalized_iv = (iv_strength or "").strip()
+        if normalized_dataset_id.endswith(".csv"):
+            return normalized_dataset_id
+        if normalized_dataset_id and normalized_iv:
+            candidate = f"{normalized_dataset_id}_{normalized_iv}.csv"
+            if (self.results_root / candidate).exists():
+                return candidate
+        raise FileNotFoundError(f"Trait MR dataset not found for dataset_id={dataset_id!r} iv_strength={iv_strength!r}")
+
+    def query_dataset(
+        self,
+        dataset_id: str,
+        significance_mode: str,
+        significance_threshold: Optional[float],
+        methods: Iterable[str],
+        iv_strength: Optional[str] = None,
+    ) -> dict:
+        dataset_filename = self.resolve_dataset_filename(dataset_id, iv_strength)
+        payload = super().query_dataset(dataset_filename, significance_mode, significance_threshold, methods)
+        dataset_nen_label = canonical_cancer_label(dataset_id) or canonical_cancer_label(dataset_filename)
+        normalized_rows = []
+        for row in payload["rows"]:
+            normalized = dict(row)
+            normalized["feature"] = resolve_trait_feature(row.get("exposure"), row.get("outcome"), dataset_nen_label)
+            normalized["nen_cancer_type"] = dataset_nen_label
+            normalized["nen_role"] = resolve_trait_nen_role(row.get("exposure"), row.get("outcome"), dataset_nen_label)
+            normalized["direction"] = build_trait_direction(row.get("exposure"), row.get("outcome"))
+            normalized_rows.append(normalized)
+        payload["rows"] = normalized_rows
+        payload["dataset_family"] = dataset_id
+        payload["dataset_id"] = dataset_filename
+        payload["iv_strength"] = iv_strength or ""
+        return payload

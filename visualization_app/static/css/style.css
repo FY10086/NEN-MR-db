@@ -262,6 +262,24 @@ img {
     font-size: clamp(2rem, 3.2vw, 3.6rem);
 }
 
+#gene-title {
+    max-width: 22ch;
+    line-height: 1.04;
+}
+
+#gene-title .gene-title-line {
+    display: block;
+}
+
+#results-title {
+    max-width: 16ch;
+    line-height: 1.04;
+}
+
+#results-title .results-title-line {
+    display: block;
+}
+
 .panel-lead {
     display: grid;
     gap: 10px;
@@ -1269,6 +1287,11 @@ option {
     margin-top: auto;
 }
 
+.dataset-footer-center {
+    grid-template-columns: 1fr;
+    justify-items: start;
+}
+
 .dataset-organ {
     background: var(--teal-soft);
     color: #d7eeeb;
@@ -1524,6 +1547,21 @@ option {
 
 .figure-intro-copy {
     margin: 0;
+    max-width: 92ch;
+}
+
+.figure-intro-copy-secondary {
+    margin-top: 8px;
+    color: var(--text-soft);
+}
+
+.figure-intro-copy code {
+    padding: 0.1rem 0.38rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-strong);
+    font-size: 0.92em;
 }
 
 .results-figure-grid {
@@ -1531,6 +1569,7 @@ option {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px;
     align-items: stretch;
+    grid-auto-rows: 1fr;
     margin-top: 18px;
 }
 
@@ -1538,11 +1577,15 @@ option {
     display: grid;
     gap: 14px;
     margin-top: 18px;
+    align-items: start;
+    grid-template-rows: 38px auto auto minmax(60px, auto);
 }
 
 .figure-controls-copy {
     display: grid;
     gap: 8px;
+    align-content: start;
+    min-height: 38px;
 }
 
 .forest-note,
@@ -1563,6 +1606,12 @@ option {
     min-height: 54px;
 }
 
+.figure-control-block span {
+    min-height: 1em;
+    display: inline-flex;
+    align-items: center;
+}
+
 .figure-action-row {
     display: flex;
     flex-wrap: wrap;
@@ -1575,11 +1624,24 @@ option {
     border-style: solid;
 }
 
+.direction-cell {
+    display: inline-grid;
+    gap: 2px;
+    line-height: 1.25;
+}
+
+.direction-line {
+    display: block;
+    white-space: nowrap;
+}
+
 .download-pair {
     display: inline-flex;
     flex-wrap: wrap;
     gap: 12px;
     align-items: center;
+    justify-content: flex-end;
+    align-self: start;
 }
 
 .table-wrap {
@@ -1641,16 +1703,109 @@ tbody tr:hover {
     margin-top: 14px;
 }
 
+.gene-filter-grid {
+    align-items: start;
+}
+
+.multi-select-block {
+    align-content: start;
+}
+
+.multi-select-toolbar {
+    display: grid;
+    gap: 10px;
+}
+
+.multi-select-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.multi-select-actions .ghost-btn {
+    min-height: 42px;
+    padding: 0 12px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+}
+
+.multi-select-pool {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 56px;
+    padding: 10px 12px;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.03);
+    align-items: flex-start;
+    align-content: flex-start;
+}
+
+.multi-select-empty {
+    color: var(--text-soft);
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.multi-select-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    cursor: pointer;
+}
+
+.multi-select-chip strong {
+    font-size: 0.82rem;
+    line-height: 1;
+}
+
+.multi-select-chip:hover {
+    border-color: rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.multi-select-apply,
+.multi-select-reset {
+    min-height: 44px;
+    width: 100%;
+}
+
 .gene-note-card {
     min-height: 100%;
 }
 
+.gene-figure-intro-card {
+    margin-top: 24px;
+}
+
 .canvas-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 24px;
 }
 
 .canvas-card {
     min-height: 100%;
+}
+
+.canvas-card .card-head {
+    align-items: flex-start;
+}
+
+.canvas-card .download-pair {
+    margin-left: auto;
+}
+
+.canvas-card .media-frame {
+    min-height: 316px;
+    height: 316px;
 }
 
 .empty-state {
@@ -1666,6 +1821,11 @@ tbody tr:hover {
     margin-top: 18px;
     overflow: hidden;
     border-radius: 24px;
+    min-height: 440px;
+    height: 440px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     background:
         linear-gradient(135deg, rgba(255, 255, 255, 0.06), transparent),
         rgba(7, 10, 12, 0.46);
@@ -1674,8 +1834,11 @@ tbody tr:hover {
 .media-frame img {
     position: relative;
     z-index: 1;
+    width: 100%;
+    height: 100%;
     opacity: 1;
     cursor: zoom-in;
+    object-fit: contain;
     transition: opacity 160ms ease;
 }
 
@@ -1699,6 +1862,27 @@ tbody tr:hover {
     min-height: 100%;
     display: flex;
     flex-direction: column;
+}
+
+.evidence-card .card-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 14px;
+    min-height: 74px;
+}
+
+.evidence-card .card-head > div:first-child {
+    min-width: 0;
+}
+
+.evidence-card .figure-controls {
+    margin-top: 18px;
+}
+
+.evidence-card .figure-controls-copy {
+    min-height: 38px;
+    align-content: start;
 }
 
 .media-frame.is-loading .media-loader {
@@ -2051,6 +2235,35 @@ html[data-theme="light"] option {
     background: #fbfcf9;
 }
 
+html[data-theme="light"] .multi-select-pool {
+    border-color: rgba(52, 75, 67, 0.1);
+    background: linear-gradient(180deg, rgba(252, 253, 249, 0.99), rgba(245, 248, 242, 0.97));
+}
+
+html[data-theme="light"] .multi-select-chip {
+    border-color: rgba(52, 75, 67, 0.14);
+    background: rgba(247, 250, 246, 0.92);
+    color: var(--text);
+}
+
+html[data-theme="light"] .multi-select-chip:hover {
+    border-color: rgba(109, 147, 130, 0.24);
+    background: rgba(241, 247, 241, 0.98);
+}
+
+html[data-theme="light"] .figure-intro-copy code {
+    border-color: rgba(52, 75, 67, 0.12);
+    background: rgba(247, 250, 246, 0.92);
+}
+
+html[data-theme="light"] .multi-select-actions .ghost-btn {
+    background: rgba(255, 255, 255, 0.78);
+}
+
+html[data-theme="light"] .multi-select-empty {
+    color: var(--text-soft);
+}
+
 html[data-theme="light"] .method-option,
 html[data-theme="light"] .snapshot-card,
 html[data-theme="light"] .dataset-card {
@@ -2206,7 +2419,8 @@ html[data-theme="light"] .media-frame {
 }
 
 html[data-theme="light"] thead {
-    background: rgba(235, 241, 233, 0.94);
+    background: linear-gradient(180deg, rgba(232, 238, 230, 0.98), rgba(224, 232, 221, 0.95));
+    box-shadow: inset 0 -1px 0 rgba(52, 75, 67, 0.08);
 }
 
 html[data-theme="light"] th,
@@ -2218,6 +2432,10 @@ html[data-theme="light"] th {
     color: #22312c;
     font-weight: 700;
     letter-spacing: 0.01em;
+}
+
+html[data-theme="light"] td {
+    color: var(--text);
 }
 
 html[data-theme="light"] tbody tr:hover {
@@ -2392,6 +2610,21 @@ html[data-theme="light"] .about-divider {
         grid-template-columns: 1fr;
     }
 
+
+    .canvas-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .media-frame {
+        height: 420px;
+        min-height: 420px;
+    }
+
+    .canvas-card .media-frame {
+        height: 332px;
+        min-height: 332px;
+    }
+
     .workspace {
         padding-left: 0;
     }
@@ -2543,6 +2776,16 @@ html[data-theme="light"] .about-divider {
     .figure-action-row {
         flex-direction: column;
         align-items: stretch;
+    }
+
+    .evidence-card .card-head {
+        grid-template-columns: 1fr;
+        min-height: auto;
+    }
+
+    .media-frame {
+        height: 320px;
+        min-height: 320px;
     }
 
     table {

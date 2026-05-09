@@ -32,9 +32,18 @@ class FrontendContractTests(unittest.TestCase):
             'id="forest-download-pdf"',
             'id="heatmap-download-pdf"',
             'id="gene-feature-image"',
-            'id="export-png"',
+            'id="gene-status-image"',
+            'id="gene-status-compare-image"',
+            'id="gene-organ-filter"',
+            'id="gene-status-filter"',
+            'id="gene-celltype-filter"',
+            'id="gene-feature-download-pdf"',
+            'id="gene-status-compare-download-pdf"',
+            "MR Volcano Plot",
             "MR Forest Plot",
             "MR Sensitivity Analysis",
+            "Atlas Feature Selection Scope",
+            "Status Comparison",
         ]
         for token in required_tokens:
             with self.subTest(token=token):
@@ -72,6 +81,42 @@ class FrontendContractTests(unittest.TestCase):
             "Dr Xiaotian Zhang",
             "Dr Xuedong Wei",
             "News and Update",
+        ]
+        for token in required_tokens:
+            with self.subTest(token=token):
+                self.assertIn(token, html)
+
+    def test_trait_mr_page_contains_search_and_results_workspace(self):
+        html = Path("visualization_app/static/trait-mr.html").read_text()
+        required_tokens = [
+            'id="nav-landing"',
+            'id="nav-results"',
+            'id="dataset-select"',
+            'id="iv-strength-select"',
+            'id="method-options"',
+            'id="run-query"',
+            'id="dataset-catalog-list"',
+            'id="results-table-body"',
+            'id="results-pagination"',
+            'id="back-to-search"',
+            'id="mr-volcano-image"',
+            'id="mr-forest-image"',
+            'id="mr-heatmap-image"',
+            'id="volcano-gene-input"',
+            'id="forest-gene-input"',
+            'id="heatmap-gene-input"',
+            'id="volcano-apply"',
+            'id="forest-apply"',
+            'id="heatmap-apply"',
+            'id="image-lightbox"',
+            'id="lightbox-image"',
+            "Bidirectional Trait Mendelian Randomization",
+            "MR Volcano Plot",
+            "MR Forest Plot",
+            "MR Sensitivity Analysis",
+            "Highlighted Features",
+            "Selected Features",
+            "NEN Cancer Type",
         ]
         for token in required_tokens:
             with self.subTest(token=token):

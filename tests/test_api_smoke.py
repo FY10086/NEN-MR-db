@@ -17,6 +17,37 @@ def build_fixture_h5ad(path: Path) -> None:
     with h5py.File(path, "w") as handle:
         x = handle.create_group("X")
         x.attrs["encoding-type"] = "csc_matrix"
+        x.attrs["shape"] = np.array([5, 3], dtype=np.int64)
+        x.create_dataset("data", data=np.array([1.0, 5.0, 2.0], dtype=np.float32))
+        x.create_dataset("indices", data=np.array([0, 2, 1], dtype=np.int64))
+        x.create_dataset("indptr", data=np.array([0, 2, 3, 3], dtype=np.int64))
+
+        obs = handle.create_group("obs")
+        obs.create_dataset("_index", data=np.array([b"c1", b"c2", b"c3", b"c4", b"c5"]))
+        for key, categories, codes in [
+            ("organ", [b"lung", b"stomach"], [0, 0, 1, 1, 1]),
+            ("status", [b"Tumor", b"Normal"], [0, 1, 0, 1, 0]),
+            ("cell_type", [b"NE", b"CD8 T cell", b"Natural killer cell", b"Fibroblast"], [0, 1, 2, 3, 2]),
+        ]:
+            grp = obs.create_group(key)
+            grp.create_dataset("categories", data=np.array(categories))
+            grp.create_dataset("codes", data=np.array(codes, dtype=np.int8))
+
+        var = handle.create_group("var")
+        var.create_dataset("_index", data=np.array([b"GENE1", b"GENE2", b"GENE3"]))
+        var.create_dataset("gene_symbols", data=np.array([b"GENE1", b"GENE2", b"GENE3"]))
+
+        obsm = handle.create_group("obsm")
+        obsm.create_dataset(
+            "X_umap",
+            data=np.array([[0.0, 0.1], [1.0, 0.2], [2.0, 0.3], [3.0, 0.4], [4.0, 0.5]], dtype=np.float32),
+        )
+
+
+def build_legacy_fixture_h5ad(path: Path) -> None:
+    with h5py.File(path, "w") as handle:
+        x = handle.create_group("X")
+        x.attrs["encoding-type"] = "csc_matrix"
         x.attrs["shape"] = np.array([4, 3], dtype=np.int64)
         x.create_dataset("data", data=np.array([1.0, 5.0, 2.0], dtype=np.float32))
         x.create_dataset("indices", data=np.array([0, 2, 1], dtype=np.int64))
@@ -73,19 +104,73 @@ class APISmokeTests(unittest.TestCase):
         source_methods = self.results_root / "eQTL_GCST004746_Lung_cancer.csv"
         source_methods.write_text(self.dataset_path.read_text())
 
+        self.trait_results_root = self.root / "trait-results"
+        self.trait_results_root.mkdir()
+        trait_columns = [
+            "exposure",
+            "outcome",
+            "sample_exposure",
+            "sample_outcome",
+            "direction",
+            "method",
+            "nsnp",
+            "beta",
+            "se",
+            "pval",
+            "fdr",
+            "or",
+            "or_lci95",
+            "or_uci95",
+            "heterogeneity_pval",
+            "pleiotropy_pval",
+            "mrpresso_pval",
+        ]
+        for filename, pval, fdr in [
+            ("GCST004746_Lung_cancer_-6.csv", 0.002, 0.01),
+            ("GCST004746_Lung_cancer_-8.csv", 0.007, 0.03),
+        ]:
+            with (self.trait_results_root / filename).open("w", newline="") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(trait_columns)
+                writer.writerow(
+                    [
+                        "Lung_cancer",
+                        "AB1_ACTINOMYCOSIS",
+                        24108,
+                        439172,
+                        "Lung_cancer -> AB1_ACTINOMYCOSIS",
+                        "Inverse variance weighted",
+                        24,
+                        0.31,
+                        0.08,
+                        pval,
+                        fdr,
+                        1.36,
+                        1.16,
+                        1.61,
+                        0.33,
+                        0.41,
+                        0.55,
+                    ]
+                )
+
         self.h5ad_path = self.root / "atlas.h5ad"
         build_fixture_h5ad(self.h5ad_path)
 
         os.environ["SCMR_RESULTS_ROOT"] = str(self.results_root)
+        os.environ["SCMR_TRAIT_RESULTS_ROOT"] = str(self.trait_results_root)
         os.environ["SCMR_H5AD_PATH"] = str(self.h5ad_path)
 
         module = importlib.import_module("visualization_app.backend.api")
         self.api = importlib.reload(module)
-        self.client = TestClient(self.api.app)
+        self.client_cm = TestClient(self.api.app)
+        self.client = self.client_cm.__enter__()
 
     def tearDown(self):
+        self.client_cm.__exit__(None, None, None)
         self.tmpdir.cleanup()
         os.environ.pop("SCMR_RESULTS_ROOT", None)
+        os.environ.pop("SCMR_TRAIT_RESULTS_ROOT", None)
         os.environ.pop("SCMR_H5AD_PATH", None)
 
     def test_mr_query_and_methods(self):
@@ -115,12 +200,55 @@ class APISmokeTests(unittest.TestCase):
         self.assertEqual(context.status_code, 200)
         payload = context.json()
         self.assertEqual(payload["default_organ"], "ALL")
-        self.assertEqual(payload["celltype_source_column"], "celltype_manual")
+        self.assertTrue(payload["gene_available"])
+        self.assertEqual(payload["celltype_source_column"], "cell_type")
+        self.assertEqual(payload["status_source_column"], "status")
+        self.assertEqual(payload["status_options"], ["Normal", "Tumor"])
+        self.assertIn("CD8 T cell", payload["celltype_options"])
+        self.assertNotIn("Natural killer cell", payload["celltype_options"])
+
+        missing_context = self.client.get("/api/gene/NOT_A_GENE/context", params={"dataset_id": "eQTL_GCST90477252_Mix_cancer.csv"})
+        self.assertEqual(missing_context.status_code, 200)
+        missing_payload = missing_context.json()
+        self.assertFalse(missing_payload["gene_available"])
+        self.assertEqual(missing_payload["organ_options"], [])
 
         image_response = self.client.get("/api/gene/GENE2/plots/feature.png")
         self.assertEqual(image_response.status_code, 200)
         image = Image.open(io.BytesIO(image_response.content))
         self.assertEqual(image.format, "PNG")
+
+        density_response = self.client.get("/api/gene/GENE2/plots/density.png")
+        self.assertEqual(density_response.status_code, 200)
+        density_image = Image.open(io.BytesIO(density_response.content))
+        self.assertEqual(density_image.format, "PNG")
+
+        status_response = self.client.get("/api/gene/GENE2/plots/status.png", params=[("organ", "lung"), ("organ", "stomach")])
+        self.assertEqual(status_response.status_code, 200)
+        status_image = Image.open(io.BytesIO(status_response.content))
+        self.assertEqual(status_image.format, "PNG")
+
+        celltype_response = self.client.get("/api/gene/GENE2/plots/celltype.png", params=[("celltype", "NE"), ("celltype", "Fibroblast")])
+        self.assertEqual(celltype_response.status_code, 200)
+        celltype_image = Image.open(io.BytesIO(celltype_response.content))
+        self.assertEqual(celltype_image.format, "PNG")
+
+        cd8_celltype_response = self.client.get("/api/gene/GENE2/plots/celltype.png", params=[("celltype", "CD8 T cell")])
+        self.assertEqual(cd8_celltype_response.status_code, 200)
+        cd8_celltype_image = Image.open(io.BytesIO(cd8_celltype_response.content))
+        self.assertEqual(cd8_celltype_image.format, "PNG")
+
+        status_compare_pdf = self.client.get("/api/gene/GENE2/plots/status_compare.pdf", params=[("celltype", "NE"), ("celltype", "Fibroblast")])
+        self.assertEqual(status_compare_pdf.status_code, 200)
+        self.assertEqual(status_compare_pdf.headers["content-type"], "application/pdf")
+
+        status_compare_png = self.client.get(
+            "/api/gene/GENE2/plots/status_compare.png",
+            params=[("organ", "lung"), ("organ", "stomach"), ("status", "Tumor"), ("celltype", "NE")],
+        )
+        self.assertEqual(status_compare_png.status_code, 200)
+        compare_image = Image.open(io.BytesIO(status_compare_png.content))
+        self.assertEqual(compare_image.format, "PNG")
 
         export_png = self.client.get("/api/gene/GENE2/export.png")
         self.assertEqual(export_png.status_code, 200)
@@ -130,6 +258,20 @@ class APISmokeTests(unittest.TestCase):
         export_pdf = self.client.get("/api/gene/GENE2/export.pdf")
         self.assertEqual(export_pdf.status_code, 200)
         self.assertEqual(export_pdf.headers["content-type"], "application/pdf")
+
+    def test_gene_context_supports_legacy_status_column(self):
+        legacy_h5ad_path = self.root / "atlas_legacy.h5ad"
+        build_legacy_fixture_h5ad(legacy_h5ad_path)
+        os.environ["SCMR_H5AD_PATH"] = str(legacy_h5ad_path)
+
+        module = importlib.reload(self.api)
+        with TestClient(module.app) as client:
+            context = client.get("/api/gene/GENE2/context", params={"dataset_id": "eQTL_GCST90477252_Mix_cancer.csv"})
+            self.assertEqual(context.status_code, 200)
+            payload = context.json()
+            self.assertEqual(payload["celltype_source_column"], "celltype_manual")
+            self.assertEqual(payload["status_source_column"], "condition_group")
+            self.assertEqual(payload["status_options"], ["NET", "Normal"])
 
     def test_excel_export(self):
         response = self.client.get(
@@ -224,6 +366,71 @@ class APISmokeTests(unittest.TestCase):
         self.assertEqual(forest_response.status_code, 200)
         image = Image.open(io.BytesIO(forest_response.content))
         self.assertEqual(image.format, "PNG")
+
+    def test_trait_mr_query_and_exports(self):
+        datasets = self.client.get("/api/trait-mr/datasets")
+        self.assertEqual(datasets.status_code, 200)
+        dataset_payload = datasets.json()["datasets"]
+        self.assertEqual(dataset_payload[0]["dataset_id"], "GCST004746_Lung_cancer")
+        self.assertEqual(dataset_payload[0]["iv_strength_options"], ["-8", "-6"])
+
+        methods = self.client.get("/api/trait-mr/methods")
+        self.assertEqual(methods.status_code, 200)
+        self.assertIn("Inverse variance weighted", methods.json()["methods"])
+
+        response = self.client.post(
+            "/api/trait-mr/query",
+            json={
+                "dataset_id": "GCST004746_Lung_cancer",
+                "iv_strength": "-6",
+                "significance_mode": "fdr",
+                "significance_threshold": 0.05,
+                "methods": ["ALL"],
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["row_count"], 1)
+        self.assertEqual(payload["dataset_id"], "GCST004746_Lung_cancer_-6.csv")
+        self.assertEqual(payload["dataset_family"], "GCST004746_Lung_cancer")
+        self.assertEqual(payload["iv_strength"], "-6")
+        self.assertEqual(payload["rows"][0]["direction"], "Lung_cancer -> AB1_ACTINOMYCOSIS")
+        self.assertIn("iv_strength=-6", payload["forest_plot_href"])
+
+        export_response = self.client.get(
+            "/api/trait-mr/export.xlsx",
+            params={
+                "dataset_id": "GCST004746_Lung_cancer",
+                "iv_strength": "-6",
+                "significance_mode": "fdr",
+                "significance_threshold": 0.05,
+                "methods": "ALL",
+            },
+        )
+        self.assertEqual(export_response.status_code, 200)
+        workbook = load_workbook(io.BytesIO(export_response.content))
+        self.assertEqual(workbook.active["E2"].value, "Lung_cancer -> AB1_ACTINOMYCOSIS")
+
+    def test_trait_mr_plots_render(self):
+        for endpoint in [
+            "/api/trait-mr/plots/forest.png",
+            "/api/trait-mr/plots/volcano.png",
+            "/api/trait-mr/plots/heatmap.png",
+        ]:
+            with self.subTest(endpoint=endpoint):
+                response = self.client.get(
+                    endpoint,
+                    params={
+                        "dataset_id": "GCST004746_Lung_cancer",
+                        "iv_strength": "-6",
+                        "significance_mode": "fdr",
+                        "significance_threshold": 0.05,
+                        "methods": "ALL",
+                    },
+                )
+                self.assertEqual(response.status_code, 200)
+                image = Image.open(io.BytesIO(response.content))
+                self.assertEqual(image.format, "PNG")
 
 
 if __name__ == "__main__":

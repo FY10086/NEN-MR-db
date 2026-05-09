@@ -20,8 +20,8 @@ def main():
         "--workers",
         "-w",
         type=int,
-        default=1,
-        help="Number of workers (keep at 1 for <2GB memory)",
+        default=2,
+        help="Number of workers",
     )
     parser.add_argument("--reload", action="store_true", help="Enable auto-reload for development")
 

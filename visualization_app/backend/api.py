@@ -6,9 +6,11 @@ from __future__ import annotations
 import io
 import logging
 import os
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import List, Optional
+from threading import Lock
+from typing import List, Optional, Sequence
 from urllib.parse import urlencode
 
 import pandas as pd
@@ -18,8 +20,15 @@ from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from pydantic import BaseModel
 
-from .atlas_store import AtlasStore
-from .mr_catalog import MRCatalog, default_organ_for_dataset, resolve_celltype_source_column
+from . import r_worker_pool
+from .atlas_store import AtlasStore, normalize_celltype_label, normalize_celltype_series
+from .mr_catalog import (
+    MRCatalog,
+    TraitMRCatalog,
+    default_organ_for_dataset,
+    resolve_celltype_source_column,
+    resolve_status_source_column,
+)
 from .mr_render import (
     render_mr_forest_pdf,
     render_mr_forest_png,
@@ -28,8 +37,10 @@ from .mr_render import (
     render_mr_robustness_png,
     render_mr_volcano_pdf,
     render_mr_volcano_png,
+    render_trait_mr_forest_pdf,
+    render_trait_mr_forest_png,
 )
-from .simple_render import compose_dashboard_png, png_to_pdf_bytes
+from .render_core import compose_dashboard_png, png_to_pdf_bytes
 from .single_cell_render import (
     render_single_cell_categorical_figure,
     render_single_cell_density_figure,
@@ -41,12 +52,16 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 RESULTS_ROOT = Path(os.environ.get("SCMR_RESULTS_ROOT", "/home/charles/MR/MR_analysis/results"))
+TRAIT_RESULTS_ROOT = Path(os.environ.get("SCMR_TRAIT_RESULTS_ROOT", "/home/charles/MR/MR_analysis/results/双病"))
+GENE_PLOT_CACHE_LIMIT = int(os.environ.get("SCMR_GENE_PLOT_CACHE_LIMIT", "192"))
 H5AD_PATH = Path(
     os.environ.get(
         "SCMR_H5AD_PATH",
         "/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad",
     )
 )
+_gene_plot_cache: OrderedDict[tuple, bytes] = OrderedDict()
+_gene_plot_cache_lock = Lock()
 
 
 class MRQueryRequest(BaseModel):
@@ -56,13 +71,30 @@ class MRQueryRequest(BaseModel):
     methods: List[str] = ["ALL"]
 
 
+class TraitMRQueryRequest(MRQueryRequest):
+    iv_strength: str = "-6"
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Initializing visualization MVP resources")
     app.state.catalog = MRCatalog(RESULTS_ROOT)
+    app.state.trait_catalog = TraitMRCatalog(TRAIT_RESULTS_ROOT)
     app.state.atlas = AtlasStore(H5AD_PATH)
+    try:
+        app.state.atlas.get_obs_frame()
+        app.state.atlas.get_umap_coords()
+        logger.info("Atlas metadata warmed: obs and UMAP coordinates cached")
+    except Exception:
+        logger.exception("Atlas warm-up failed during startup")
+    pool = r_worker_pool.start_pool()
+    if pool is not None:
+        logger.info("R worker pool active with %d workers", pool.size)
+    else:
+        logger.info("R worker pool unavailable; single-cell plots will spawn Rscript per call")
     yield
     logger.info("Shutting down visualization MVP resources")
+    r_worker_pool.stop_pool()
 
 
 app = FastAPI(
@@ -81,6 +113,7 @@ async def disable_client_cache(request, call_next):
         path in {"/", "/eqtl", "/eqtl/", "/about", "/about/", "/trait-mr", "/trait-mr/"}
         or path.startswith("/static/")
         or path.startswith("/api/mr/")
+        or path.startswith("/api/trait-mr/")
         or path.startswith("/api/gene/")
     ):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -106,6 +139,12 @@ def _atlas() -> AtlasStore:
     return app.state.atlas
 
 
+def _trait_catalog() -> TraitMRCatalog:
+    if not hasattr(app.state, "trait_catalog"):
+        app.state.trait_catalog = TraitMRCatalog(TRAIT_RESULTS_ROOT)
+    return app.state.trait_catalog
+
+
 def _serve_static_page(filename: str):
     page_path = static_path / filename
     if page_path.exists():
@@ -114,30 +153,30 @@ def _serve_static_page(filename: str):
 
 
 @app.get("/")
-async def serve_frontend():
+def serve_frontend():
     return _serve_static_page("index.html")
 
 
 @app.get("/eqtl")
 @app.get("/eqtl/")
-async def serve_eqtl_workspace():
+def serve_eqtl_workspace():
     return _serve_static_page("eqtl.html")
 
 
 @app.get("/about")
 @app.get("/about/")
-async def serve_about_page():
+def serve_about_page():
     return _serve_static_page("about.html")
 
 
 @app.get("/trait-mr")
 @app.get("/trait-mr/")
-async def serve_trait_mr_page():
+def serve_trait_mr_page():
     return _serve_static_page("trait-mr.html")
 
 
 @app.get("/health")
-async def health():
+def health():
     atlas = _atlas()
     obs = atlas.get_obs_frame()
     return {
@@ -149,17 +188,27 @@ async def health():
 
 
 @app.get("/api/mr/datasets")
-async def list_mr_datasets():
+def list_mr_datasets():
     return {"datasets": _catalog().list_datasets()}
 
 
 @app.get("/api/mr/methods")
-async def list_mr_methods():
+def list_mr_methods():
     return {"methods": _catalog().available_methods()}
 
 
+@app.get("/api/trait-mr/datasets")
+def list_trait_mr_datasets():
+    return {"datasets": _trait_catalog().list_datasets()}
+
+
+@app.get("/api/trait-mr/methods")
+def list_trait_mr_methods():
+    return {"methods": _trait_catalog().available_methods()}
+
+
 @app.post("/api/mr/query")
-async def query_mr_table(request: MRQueryRequest):
+def query_mr_table(request: MRQueryRequest):
     try:
         payload = _catalog().query_dataset(
             request.dataset_id,
@@ -178,8 +227,29 @@ async def query_mr_table(request: MRQueryRequest):
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@app.post("/api/trait-mr/query")
+def query_trait_mr_table(request: TraitMRQueryRequest):
+    try:
+        payload = _trait_catalog().query_dataset(
+            request.dataset_id,
+            request.significance_mode,
+            request.significance_threshold,
+            request.methods,
+            iv_strength=request.iv_strength,
+        )
+        payload["forest_plot_href"] = _trait_mr_plot_href("forest", request)
+        payload["volcano_plot_href"] = _trait_mr_plot_href("volcano", request)
+        payload["heatmap_plot_href"] = _trait_mr_plot_href("heatmap", request)
+        payload["robustness_plot_href"] = payload["heatmap_plot_href"]
+        payload["excel_href"] = f"/api/trait-mr/export.xlsx?{_trait_mr_query_string(request)}"
+        payload["csv_href"] = f"/api/trait-mr/export.csv?{_trait_mr_query_string(request)}"
+        return payload
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @app.get("/api/mr/plots/{plot_type}.{fmt}")
-async def mr_plot(
+def mr_plot(
     plot_type: str,
     fmt: str,
     dataset_id: str = Query(...),
@@ -236,8 +306,55 @@ async def mr_plot(
     return Response(content=payload, media_type=media_type)
 
 
+@app.get("/api/trait-mr/plots/{plot_type}.{fmt}")
+def trait_mr_plot(
+    plot_type: str,
+    fmt: str,
+    dataset_id: str = Query(...),
+    iv_strength: str = Query("-6"),
+    significance_mode: str = Query("none"),
+    significance_threshold: Optional[float] = Query(None),
+    methods: str = Query("ALL"),
+    genes: Optional[str] = Query(None),
+    highlight_genes: Optional[str] = Query(None),
+    width: Optional[int] = Query(None),
+    height: Optional[int] = Query(None),
+):
+    if fmt not in {"png", "pdf"}:
+        raise HTTPException(status_code=404, detail=f"Unsupported plot format: {fmt}")
+
+    query = _trait_catalog().query_dataset(
+        dataset_id,
+        significance_mode if plot_type != "forest" else "none",
+        significance_threshold if plot_type != "forest" else None,
+        methods.split(","),
+        iv_strength=iv_strength,
+    )
+    frame = pd.DataFrame(query["rows"])
+
+    if plot_type == "forest":
+        selected = [gene.strip() for gene in (genes or "").split(",") if gene.strip()]
+        renderer = render_trait_mr_forest_pdf if fmt == "pdf" else render_trait_mr_forest_png
+        payload = renderer(frame, width=width or 1800, height=height or 1300, genes=selected or None)
+    elif plot_type == "volcano":
+        highlighted = [gene.strip() for gene in (highlight_genes or "").split(",") if gene.strip()]
+        renderer = render_mr_volcano_pdf if fmt == "pdf" else render_mr_volcano_png
+        payload = renderer(frame, width=width or 1800, height=height or 1300, highlight_genes=highlighted or None)
+    elif plot_type in {"heatmap", "robustness"}:
+        selected = [gene.strip() for gene in (genes or "").split(",") if gene.strip()]
+        if plot_type == "robustness" and fmt == "png" and not selected:
+            payload = render_mr_robustness_png(frame, width=width or 1200, height=height or 900)
+        else:
+            renderer = render_mr_heatmap_pdf if fmt == "pdf" else render_mr_heatmap_png
+            payload = renderer(frame, width=width or 1200, height=height or 900, genes=selected or None)
+    else:
+        raise HTTPException(status_code=404, detail=f"Unknown plot type: {plot_type}")
+    media_type = "application/pdf" if fmt == "pdf" else "image/png"
+    return Response(content=payload, media_type=media_type)
+
+
 @app.get("/api/mr/export.xlsx")
-async def export_mr_excel(
+def export_mr_excel(
     dataset_id: str = Query(...),
     significance_mode: str = Query("none"),
     significance_threshold: Optional[float] = Query(None),
@@ -268,7 +385,7 @@ async def export_mr_excel(
 
 
 @app.get("/api/mr/export.csv")
-async def export_mr_csv(
+def export_mr_csv(
     dataset_id: str = Query(...),
     significance_mode: str = Query("none"),
     significance_threshold: Optional[float] = Query(None),
@@ -290,11 +407,72 @@ async def export_mr_csv(
     )
 
 
+@app.get("/api/trait-mr/export.xlsx")
+def export_trait_mr_excel(
+    dataset_id: str = Query(...),
+    iv_strength: str = Query("-6"),
+    significance_mode: str = Query("none"),
+    significance_threshold: Optional[float] = Query(None),
+    methods: str = Query("ALL"),
+):
+    query = _trait_catalog().query_dataset(
+        dataset_id,
+        significance_mode,
+        significance_threshold,
+        methods.split(","),
+        iv_strength=iv_strength,
+    )
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Trait MR Results"
+    rows = query["rows"]
+    headers = list(rows[0].keys()) if rows else ["direction"]
+    sheet.append(headers)
+    for row in rows:
+        sheet.append([row.get(header) for header in headers])
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    buffer.seek(0)
+    return StreamingResponse(
+        buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="trait_mr_results.xlsx"'},
+    )
+
+
+@app.get("/api/trait-mr/export.csv")
+def export_trait_mr_csv(
+    dataset_id: str = Query(...),
+    iv_strength: str = Query("-6"),
+    significance_mode: str = Query("none"),
+    significance_threshold: Optional[float] = Query(None),
+    methods: str = Query("ALL"),
+):
+    query = _trait_catalog().query_dataset(
+        dataset_id,
+        significance_mode,
+        significance_threshold,
+        methods.split(","),
+        iv_strength=iv_strength,
+    )
+    rows = query["rows"]
+    frame = pd.DataFrame(rows)
+    payload = frame.to_csv(index=False)
+    return Response(
+        content=payload,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="trait_mr_results.csv"'},
+    )
+
+
 @app.get("/api/gene/{gene}/context")
-async def gene_context(gene: str, dataset_id: str = Query(...)):
+def gene_context(gene: str, dataset_id: str = Query(...)):
     atlas = _atlas()
     obs = atlas.get_obs_frame()
     celltype_column = resolve_celltype_source_column(obs.columns)
+    status_column = resolve_status_source_column(obs.columns)
+    status_series = _obs_string_series(obs, status_column)
+    celltype_series = normalize_celltype_series(_obs_string_series(obs, celltype_column))
     gene_available = atlas.lookup_gene(gene) is not None
     return {
         "gene": gene,
@@ -303,85 +481,114 @@ async def gene_context(gene: str, dataset_id: str = Query(...)):
         "message": "" if gene_available else "Single-cell atlas does not contain this gene.",
         "default_organ": default_organ_for_dataset(dataset_id),
         "organ_options": sorted(obs["organ"].dropna().unique().tolist()) if gene_available else [],
-        "status_options": sorted(obs["status"].dropna().unique().tolist()) if gene_available else [],
-        "celltype_options": sorted(obs[celltype_column].dropna().unique().tolist()) if gene_available else [],
+        "status_options": sorted(status_series.dropna().unique().tolist()) if gene_available else [],
+        "celltype_options": sorted(celltype_series.dropna().unique().tolist()) if gene_available else [],
         "celltype_source_column": celltype_column,
+        "status_source_column": status_column,
     }
 
 
 @app.get("/api/gene/{gene}/plots/{plot_name}.{fmt}")
-async def gene_plot(
+def gene_plot(
     gene: str,
     plot_name: str,
     fmt: str,
-    organ: str = Query("ALL"),
+    organ: Optional[List[str]] = Query(None),
     status: Optional[str] = Query(None),
-    celltype: Optional[str] = Query(None),
+    celltype: Optional[List[str]] = Query(None),
 ):
     if fmt not in {"png", "pdf"}:
         raise HTTPException(status_code=404, detail=f"Unsupported plot format: {fmt}")
     atlas = _atlas()
     frame = _build_gene_plot_frame(atlas, gene)
-    payload = _render_gene_plot(frame, gene, plot_name, fmt, organ=organ, status=status, celltype=celltype)
+    organ_values = organ or ["ALL"]
+    celltype_values = celltype or []
+    payload = _render_gene_plot_cached(
+        frame,
+        gene,
+        plot_name,
+        fmt,
+        organ=organ_values,
+        status=status,
+        celltype=celltype_values,
+    )
     media_type = "application/pdf" if fmt == "pdf" else "image/png"
     return Response(content=payload, media_type=media_type)
 
 
 @app.get("/api/gene/{gene}/export.png")
-async def export_gene_canvas_png(
+def export_gene_canvas_png(
     gene: str,
-    organ: str = Query("ALL"),
+    organ: Optional[List[str]] = Query(None),
     status: Optional[str] = Query(None),
-    celltype: Optional[str] = Query(None),
+    celltype: Optional[List[str]] = Query(None),
 ):
-    payload = _build_gene_canvas(gene, organ, status, celltype)
+    payload = _build_gene_canvas_cached(gene, "png", organ or ["ALL"], status, celltype or [])
     return Response(content=payload, media_type="image/png")
 
 
 @app.get("/api/gene/{gene}/export.pdf")
-async def export_gene_canvas_pdf(
+def export_gene_canvas_pdf(
     gene: str,
-    organ: str = Query("ALL"),
+    organ: Optional[List[str]] = Query(None),
     status: Optional[str] = Query(None),
-    celltype: Optional[str] = Query(None),
+    celltype: Optional[List[str]] = Query(None),
 ):
-    png_payload = _build_gene_canvas(gene, organ, status, celltype)
-    return Response(content=png_to_pdf_bytes(png_payload), media_type="application/pdf")
+    pdf_payload = _build_gene_canvas_cached(gene, "pdf", organ or ["ALL"], status, celltype or [])
+    return Response(content=pdf_payload, media_type="application/pdf")
 
 
 def _build_gene_plot_frame(atlas: AtlasStore, gene: str) -> pd.DataFrame:
     obs = atlas.get_obs_frame()
-    coords = atlas.get_umap_coords()
-    expression = atlas.get_gene_expression(gene)
     celltype_column = resolve_celltype_source_column(obs.columns)
-    frame = pd.DataFrame(
-        {
-            "umap_1": coords[:, 0],
-            "umap_2": coords[:, 1],
-            "expression": expression,
-            "organ": obs["organ"].fillna("Unknown").astype(str),
-            "status": obs["status"].fillna("Unknown").astype(str),
-            "celltype": obs[celltype_column].fillna("Unknown").astype(str),
-        }
+    status_column = resolve_status_source_column(obs.columns)
+    return atlas.get_gene_plot_frame(
+        gene,
+        status_column=status_column or "status",
+        celltype_column=celltype_column,
     )
-    return frame
+
+
+def _obs_string_series(obs: pd.DataFrame, column: Optional[str]) -> pd.Series:
+    if column and column in obs.columns:
+        return obs[column].fillna("Unknown").astype(str)
+    if column:
+        lowered = {str(name).strip().lower(): name for name in obs.columns}
+        actual = lowered.get(str(column).strip().lower())
+        if actual is not None:
+            return obs[actual].fillna("Unknown").astype(str)
+    return pd.Series(["Unknown"] * len(obs), index=obs.index, dtype="object")
+
+
+def _normalize_multi_filter(values: Optional[Sequence[str]], any_token: str = "ALL") -> List[str]:
+    if not values:
+        return []
+    normalized = []
+    for value in values:
+        if value in (None, "", any_token):
+            continue
+        normalized.append(str(value))
+    return normalized
 
 
 def _build_mask(
     frame: pd.DataFrame,
-    organ: str,
+    organ: Sequence[str],
     status: Optional[str],
-    celltype: Optional[str],
+    celltype: Sequence[str],
     ignore: Optional[set[str]] = None,
 ) -> pd.Series:
     ignore = ignore or set()
     mask = pd.Series([True] * len(frame), index=frame.index)
-    if "organ" not in ignore and organ and organ != "ALL":
-        mask &= frame["organ"] == organ
+    organ_values = _normalize_multi_filter(organ)
+    celltype_values = _normalize_multi_filter(celltype)
+    if "organ" not in ignore and organ_values:
+        mask &= frame["organ"].isin(organ_values)
     if "status" not in ignore and status:
         mask &= frame["status"] == status
-    if "celltype" not in ignore and celltype:
-        mask &= frame["celltype"] == celltype
+    if "celltype" not in ignore and celltype_values:
+        celltype_values = [normalize_celltype_label(value) for value in celltype_values]
+        mask &= frame["celltype"].isin(celltype_values)
     return mask
 
 
@@ -393,9 +600,9 @@ def _plot_categories(frame: pd.DataFrame, plot_name: str) -> pd.Series:
 
 def _build_gene_canvas(
     gene: str,
-    organ: str,
+    organ: Sequence[str],
     status: Optional[str],
-    celltype: Optional[str],
+    celltype: Sequence[str],
 ) -> bytes:
     frame = _build_gene_plot_frame(_atlas(), gene)
     tiles = [
@@ -418,15 +625,110 @@ def _build_gene_canvas(
     return compose_dashboard_png(tiles, width=1920, height=1320, columns=3)
 
 
+def _normalize_filter_key(values: Sequence[str], *, any_token: str = "ALL") -> tuple[str, ...]:
+    normalized = []
+    for value in values:
+        token = str(value).strip()
+        if not token or token == any_token:
+            continue
+        normalized.append(token)
+    return tuple(sorted(normalized))
+
+
+def _gene_plot_cache_key(
+    gene: str,
+    plot_name: str,
+    fmt: str,
+    *,
+    organ: Sequence[str],
+    status: Optional[str],
+    celltype: Sequence[str],
+) -> tuple:
+    return (
+        str(H5AD_PATH),
+        gene.upper().strip(),
+        plot_name,
+        fmt,
+        _normalize_filter_key(organ),
+        str(status or ""),
+        _normalize_filter_key([normalize_celltype_label(value) for value in celltype], any_token=""),
+    )
+
+
+def _cache_get(cache_key: tuple) -> Optional[bytes]:
+    with _gene_plot_cache_lock:
+        if cache_key not in _gene_plot_cache:
+            return None
+        payload = _gene_plot_cache.pop(cache_key)
+        _gene_plot_cache[cache_key] = payload
+        return payload
+
+
+def _cache_set(cache_key: tuple, payload: bytes) -> bytes:
+    with _gene_plot_cache_lock:
+        _gene_plot_cache[cache_key] = payload
+        while len(_gene_plot_cache) > GENE_PLOT_CACHE_LIMIT:
+            _gene_plot_cache.popitem(last=False)
+    return payload
+
+
+def _render_gene_plot_cached(
+    frame: pd.DataFrame,
+    gene: str,
+    plot_name: str,
+    fmt: str,
+    *,
+    organ: Sequence[str],
+    status: Optional[str],
+    celltype: Sequence[str],
+) -> bytes:
+    cache_key = _gene_plot_cache_key(
+        gene,
+        plot_name,
+        fmt,
+        organ=organ,
+        status=status,
+        celltype=celltype,
+    )
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+    payload = _render_gene_plot(frame, gene, plot_name, fmt, organ=organ, status=status, celltype=celltype)
+    return _cache_set(cache_key, payload)
+
+
+def _build_gene_canvas_cached(
+    gene: str,
+    fmt: str,
+    organ: Sequence[str],
+    status: Optional[str],
+    celltype: Sequence[str],
+) -> bytes:
+    cache_key = _gene_plot_cache_key(
+        gene,
+        "gene_canvas",
+        fmt,
+        organ=organ,
+        status=status,
+        celltype=celltype,
+    )
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+    png_payload = _build_gene_canvas(gene, organ, status, celltype)
+    payload = png_payload if fmt == "png" else png_to_pdf_bytes(png_payload)
+    return _cache_set(cache_key, payload)
+
+
 def _render_gene_plot(
     frame: pd.DataFrame,
     gene: str,
     plot_name: str,
     fmt: str,
     *,
-    organ: str,
+    organ: Sequence[str],
     status: Optional[str],
-    celltype: Optional[str],
+    celltype: Sequence[str],
 ) -> bytes:
     render_fmt = "png"
     if plot_name == "feature":
@@ -436,12 +738,13 @@ def _render_gene_plot(
         mask = _build_mask(frame, organ, status, celltype)
         payload = render_single_cell_density_figure(frame.loc[mask].copy(), gene=gene, fmt=render_fmt)
     elif plot_name in {"organ", "status", "celltype"}:
-        selected_value = {"organ": organ if organ != "ALL" else "", "status": status or "", "celltype": celltype or ""}[plot_name]
-        ignore = {plot_name} if selected_value else set()
-        base_mask = _build_mask(frame, organ, status, celltype, ignore=ignore)
-        scoped = frame.loc[base_mask].copy()
-        if selected_value:
-            scoped["is_selected"] = scoped[plot_name] == selected_value
+        selected_value = {
+            "organ": organ[0] if len(organ) == 1 else "",
+            "status": status or "",
+            "celltype": normalize_celltype_label(celltype[0]) if len(celltype) == 1 else "",
+        }[plot_name]
+        mask = _build_mask(frame, organ, status, celltype)
+        scoped = frame.loc[mask].copy()
         payload = render_single_cell_categorical_figure(
             scoped,
             group_key=plot_name,
@@ -465,6 +768,22 @@ def _mr_plot_href(plot_type: str, request: MRQueryRequest) -> str:
 def _mr_query_string(request: MRQueryRequest) -> str:
     params = {
         "dataset_id": request.dataset_id,
+        "significance_mode": request.significance_mode,
+        "methods": ",".join(request.methods),
+    }
+    if request.significance_threshold is not None:
+        params["significance_threshold"] = request.significance_threshold
+    return urlencode(params)
+
+
+def _trait_mr_plot_href(plot_type: str, request: TraitMRQueryRequest) -> str:
+    return f"/api/trait-mr/plots/{plot_type}.png?{_trait_mr_query_string(request)}"
+
+
+def _trait_mr_query_string(request: TraitMRQueryRequest) -> str:
+    params = {
+        "dataset_id": request.dataset_id,
+        "iv_strength": request.iv_strength,
         "significance_mode": request.significance_mode,
         "methods": ",".join(request.methods),
     }

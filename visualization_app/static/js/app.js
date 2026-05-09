@@ -1,11 +1,11 @@
 const PAGE_SIZE = 12;
 const FOREST_DEFAULT_LIMIT = 12;
-const VOLCANO_PLOT_WIDTH = 2600;
-const VOLCANO_PLOT_HEIGHT = 1900;
-const FOREST_PLOT_WIDTH = 2200;
-const FOREST_PLOT_HEIGHT = 1600;
-const HEATMAP_PLOT_WIDTH = 2200;
-const HEATMAP_PLOT_HEIGHT = 1600;
+const VOLCANO_PLOT_WIDTH = 1800;
+const VOLCANO_PLOT_HEIGHT = 1320;
+const FOREST_PLOT_WIDTH = 1600;
+const FOREST_PLOT_HEIGHT = 1180;
+const HEATMAP_PLOT_WIDTH = 1600;
+const HEATMAP_PLOT_HEIGHT = 1180;
 const hasGsap = typeof window.gsap !== "undefined";
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const shouldAnimate = hasGsap && !prefersReducedMotion;
@@ -32,10 +32,16 @@ const state = {
         missing: [],
     },
     geneFilters: {
-        organ: "ALL",
-        condition_group: "",
-        celltype: "",
+        organs: [],
+        status: "",
+        celltypes: [],
     },
+    geneFilterDraft: {
+        organs: [],
+        status: "",
+        celltypes: [],
+    },
+    geneImageRunId: 0,
 };
 
 const api = {
@@ -137,9 +143,15 @@ function bindEvents() {
             applyHeatmapSelection();
         }
     });
-    document.getElementById("gene-organ-filter").addEventListener("change", updateGeneFilters);
-    document.getElementById("gene-condition-filter").addEventListener("change", updateGeneFilters);
-    document.getElementById("gene-celltype-filter").addEventListener("change", updateGeneFilters);
+    document.getElementById("gene-organ-filter").addEventListener("change", handleGeneMultiSelectChange("organ"));
+    document.getElementById("gene-status-filter").addEventListener("change", updateGeneStatusDraft);
+    document.getElementById("gene-celltype-filter").addEventListener("change", handleGeneMultiSelectChange("celltype"));
+    document.getElementById("gene-organ-apply").addEventListener("click", () => applyGeneFilterGroup("organ"));
+    document.getElementById("gene-organ-reset").addEventListener("click", () => resetGeneFilterGroup("organ"));
+    document.getElementById("gene-status-apply").addEventListener("click", () => applyGeneFilterGroup("status"));
+    document.getElementById("gene-status-reset").addEventListener("click", () => resetGeneFilterGroup("status"));
+    document.getElementById("gene-celltype-apply").addEventListener("click", () => applyGeneFilterGroup("celltype"));
+    document.getElementById("gene-celltype-reset").addEventListener("click", () => resetGeneFilterGroup("celltype"));
 }
 
 function onDatasetChange() {
@@ -223,14 +235,13 @@ function renderDatasetCatalog() {
                     >
                         <div class="dataset-copy">
                             <div class="dataset-name" title="${escapeHtml(organDisplayName(dataset))}">${escapeHtml(organDisplayName(dataset))}</div>
-                            <div class="dataset-id" title="${escapeHtml(dataset.dataset_id)}">${escapeHtml(dataset.dataset_id.replace(/\.csv$/i, ""))}</div>
                         </div>
                         <div class="dataset-meta-row">
                             <span class="dataset-chip">${escapeHtml(datasetSourceLabel(dataset))}</span>
                             <span class="dataset-chip">${escapeHtml(datasetTag(dataset))}</span>
                         </div>
                         <div class="dataset-footer">
-                            <span class="dataset-sc-badge ${scClass}">${hasSC ? "SC Data Available" : "No SC Data"}</span>
+                            <span class="dataset-sc-badge ${scClass}">${hasSC ? "SC Data +" : "SC Data -"}</span>
                             <span class="meta-chip ${isSelected ? "is-selected" : "is-idle"}">${isSelected ? "✓ Selected" : "Select"}</span>
                         </div>
                     </button>
@@ -365,7 +376,7 @@ function renderTablePage() {
                         <td>${formatNumber(row.pleiotropy_pval)}</td>
                         <td>${formatNumber(row.mrpresso_pval)}</td>
                         <td>${safe(row.nsnp)}</td>
-                        <td>${safe(row.outcome)}</td>
+                        <td>${safe(row.nen_cancer_type || row.outcome)}</td>
                     </tr>
                 `
             )
@@ -601,7 +612,7 @@ function syncVolcanoPlot() {
 function renderVolcanoSelectionSummary(genes) {
     const node = document.getElementById("volcano-selection-summary");
     if (!genes.length) {
-        node.textContent = "Volcano view: all filtered genes are shown, with no manual highlights applied.";
+        node.textContent = "Default volcano view: the five smallest-p genes with Beta > 0 and the five smallest-p genes with Beta < 0 are labeled automatically.";
         return;
     }
     node.textContent = buildSharedSelectionSummary("Volcano", genes, state.volcanoSelection.missing);
@@ -616,9 +627,12 @@ async function openGene(gene) {
     try {
         state.gene = gene;
         state.geneContext = await api.getGeneContext(gene, state.query.dataset_id);
-        state.geneFilters.organ = state.geneContext.default_organ || "ALL";
-        state.geneFilters.condition_group = "";
-        state.geneFilters.celltype = "";
+        state.geneFilters.organs = [];
+        state.geneFilters.status = "";
+        state.geneFilters.celltypes = [];
+        state.geneFilterDraft.organs = [];
+        state.geneFilterDraft.status = "";
+        state.geneFilterDraft.celltypes = [];
         renderGeneView();
         syncSidebarSnapshot();
         showView("gene");
@@ -628,16 +642,20 @@ async function openGene(gene) {
 }
 
 function renderGeneView() {
-    document.getElementById("gene-title").textContent = `${state.gene} evidence board`;
-    document.getElementById("gene-subtitle").textContent = `${datasetBadgeLabel(findDataset(state.query.dataset_id))} · celltype source: ${state.geneContext.celltype_source_column}`;
-    renderSelect("gene-organ-filter", state.geneContext.organ_options, state.geneFilters.organ, false, "ALL");
-    renderSelect("gene-condition-filter", state.geneContext.condition_group_options, "", true, "");
-    renderSelect("gene-celltype-filter", state.geneContext.celltype_options, "", true, "");
+    document.getElementById("gene-title").innerHTML = buildGeneContextTitleMarkup();
+    document.getElementById("gene-subtitle").textContent = datasetBadgeLabel(findDataset(state.query.dataset_id));
+    state.geneFilterDraft.organs = [...state.geneFilters.organs];
+    state.geneFilterDraft.status = state.geneFilters.status;
+    state.geneFilterDraft.celltypes = [...state.geneFilters.celltypes];
+    renderGeneFilterControls();
     renderGeneMeta();
 
     const emptyState = document.getElementById("gene-empty-state");
-    if (!state.geneContext.default_organ) {
-        emptyState.textContent = "Single-cell data for this cancer type is not available yet.";
+    if (!state.geneContext.gene_available) {
+        emptyState.textContent = "Single-cell atlas does not contain this gene.";
+        emptyState.classList.remove("hidden");
+    } else if (!state.geneContext.organ_options.length) {
+        emptyState.textContent = "Single-cell data for this gene context is not available yet.";
         emptyState.classList.remove("hidden");
     } else {
         emptyState.classList.add("hidden");
@@ -649,11 +667,25 @@ function renderGeneView() {
 
 function renderGeneMeta() {
     const pills = [
-        `Default organ: ${state.geneContext.default_organ || "manual"}`,
+        `Gene in atlas: ${state.geneContext.gene_available ? "Yes" : "No"}`,
+        `Dataset mapped organ: ${state.geneContext.default_organ || "Any"}`,
         `Organ options: ${state.geneContext.organ_options.length}`,
+        `Status options: ${state.geneContext.status_options.length}`,
         `Celltype options: ${state.geneContext.celltype_options.length}`,
     ];
     document.getElementById("gene-meta-pills").innerHTML = pills.map((pill) => `<span class="meta-pill">${escapeHtml(pill)}</span>`).join("");
+}
+
+function buildGeneContextTitle() {
+    const dataset = findDataset(state.query?.dataset_id);
+    const tumorLabel = organDisplayName(dataset);
+    return `${state.gene} from ${tumorLabel} MR result`;
+}
+
+function buildGeneContextTitleMarkup() {
+    const dataset = findDataset(state.query?.dataset_id);
+    const tumorLabel = organDisplayName(dataset);
+    return `<span class="gene-title-line">${escapeHtml(state.gene)} from</span><span class="gene-title-line">${escapeHtml(tumorLabel)} MR result</span>`;
 }
 
 function syncSidebarSnapshot() {
@@ -679,30 +711,179 @@ function renderSelect(elementId, values, selectedValue, includeAny, fallbackValu
     select.value = selectedValue || fallbackValue;
 }
 
-function updateGeneFilters() {
-    state.geneFilters.organ = document.getElementById("gene-organ-filter").value || "ALL";
-    state.geneFilters.condition_group = document.getElementById("gene-condition-filter").value;
-    state.geneFilters.celltype = document.getElementById("gene-celltype-filter").value;
+function renderMultiSelectPicker(elementId, values, selectedValues, label) {
+    const select = document.getElementById(elementId);
+    const remaining = values.filter((value) => !selectedValues.includes(value));
+    const options = [`<option value="">${escapeHtml(label)}</option>`];
+    for (const value of remaining) {
+        options.push(`<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`);
+    }
+    select.innerHTML = options.join("");
+    select.value = "";
+}
+
+function renderSelectionPool(elementId, values, kind) {
+    const node = document.getElementById(elementId);
+    if (!values.length) {
+        node.innerHTML = `<span class="multi-select-empty">No ${escapeHtml(kind)} selected</span>`;
+        return;
+    }
+    node.innerHTML = values
+        .map(
+            (value) => `
+                <button class="meta-pill multi-select-chip" data-filter-kind="${kind}" data-filter-value="${escapeHtml(value)}" type="button">
+                    <span>${escapeHtml(value)}</span>
+                    <strong aria-hidden="true">x</strong>
+                </button>
+            `
+        )
+        .join("");
+    node.querySelectorAll(".multi-select-chip").forEach((button) => {
+        button.addEventListener("click", () => removeGeneMultiSelectValue(button.dataset.filterKind, button.dataset.filterValue));
+    });
+}
+
+function renderStatusPool(selectedValue) {
+    const node = document.getElementById("gene-status-selected");
+    if (!selectedValue) {
+        node.innerHTML = '<span class="multi-select-empty">No status selected</span>';
+        return;
+    }
+    node.innerHTML = `
+        <button class="meta-pill multi-select-chip" data-filter-kind="status" data-filter-value="${escapeHtml(selectedValue)}" type="button">
+            <span>${escapeHtml(selectedValue)}</span>
+            <strong aria-hidden="true">x</strong>
+        </button>
+    `;
+    node.querySelector(".multi-select-chip")?.addEventListener("click", () => resetGeneFilterGroup("status"));
+}
+
+function renderGeneFilterControls() {
+    renderMultiSelectPicker("gene-organ-filter", state.geneContext.organ_options, state.geneFilterDraft.organs, "Add organ");
+    renderSelect("gene-status-filter", state.geneContext.status_options, state.geneFilterDraft.status, true, "");
+    renderMultiSelectPicker("gene-celltype-filter", state.geneContext.celltype_options, state.geneFilterDraft.celltypes, "Add celltype");
+    renderSelectionPool("gene-organ-selected", state.geneFilterDraft.organs, "organ");
+    renderStatusPool(state.geneFilterDraft.status);
+    renderSelectionPool("gene-celltype-selected", state.geneFilterDraft.celltypes, "celltype");
+}
+
+function handleGeneMultiSelectChange(kind) {
+    return () => {
+        const elementId = kind === "organ" ? "gene-organ-filter" : "gene-celltype-filter";
+        const selectedValue = document.getElementById(elementId).value;
+        if (!selectedValue) {
+            return;
+        }
+        const key = kind === "organ" ? "organs" : "celltypes";
+        if (!state.geneFilterDraft[key].includes(selectedValue)) {
+            state.geneFilterDraft[key] = [...state.geneFilterDraft[key], selectedValue];
+        }
+        renderGeneFilterControls();
+    };
+}
+
+function updateGeneStatusDraft() {
+    state.geneFilterDraft.status = document.getElementById("gene-status-filter").value;
+    renderStatusPool(state.geneFilterDraft.status);
+}
+
+function removeGeneMultiSelectValue(kind, value) {
+    const key = kind === "organ" ? "organs" : kind === "celltype" ? "celltypes" : "status";
+    if (kind === "status") {
+        state.geneFilterDraft.status = "";
+    } else {
+        state.geneFilterDraft[key] = state.geneFilterDraft[key].filter((item) => item !== value);
+    }
+    renderGeneFilterControls();
+}
+
+function resetGeneFilterGroup(kind) {
+    if (kind === "status") {
+        state.geneFilterDraft.status = "";
+    } else {
+        const key = kind === "organ" ? "organs" : "celltypes";
+        state.geneFilterDraft[key] = [];
+    }
+    renderGeneFilterControls();
+}
+
+function applyGeneFilterGroup(kind) {
+    if (kind === "status") {
+        state.geneFilters.status = state.geneFilterDraft.status;
+    } else {
+        const key = kind === "organ" ? "organs" : "celltypes";
+        state.geneFilters[key] = [...state.geneFilterDraft[key]];
+    }
     updateGeneFilterSummary();
     updateGeneImages();
 }
 
 function updateGeneImages() {
-    const params = new URLSearchParams({
-        organ: state.geneFilters.organ || "ALL",
-        condition_group: state.geneFilters.condition_group || "",
-        celltype: state.geneFilters.celltype || "",
-    });
+    if (!state.geneContext?.gene_available) {
+        state.geneImageRunId += 1;
+        clearGeneImages();
+        return;
+    }
+    const params = new URLSearchParams();
+    appendGeneMultiParams(params, "organ", state.geneFilters.organs, "ALL");
+    if (state.geneFilters.status) {
+        params.set("status", state.geneFilters.status);
+    }
+    appendGeneMultiParams(params, "celltype", state.geneFilters.celltypes, "");
     const base = `/api/gene/${encodeURIComponent(state.gene)}`;
-    setImageLink("gene-feature-image", `${base}/plots/feature.png?${params}`);
-    setImageLink("gene-density-image", `${base}/plots/density.png?${params}`);
-    setImageLink("gene-organ-image", `${base}/plots/organ.png?${params}`);
-    setImageLink("gene-celltype-image", `${base}/plots/celltype.png?${params}`);
-    setDownloadLink("export-png", `${base}/export.png?${params}`, `${state.gene}_canvas.png`);
-    setDownloadLink("export-pdf", `${base}/export.pdf?${params}`, `${state.gene}_canvas.pdf`);
+    queueGeneImageLoads([
+        prepareGenePlotAsset(base, "feature", "gene-feature-image", params),
+        prepareGenePlotAsset(base, "density", "gene-density-image", params),
+        prepareGenePlotAsset(base, "organ", "gene-organ-image", params),
+        prepareGenePlotAsset(base, "status", "gene-status-image", params),
+        prepareGenePlotAsset(base, "celltype", "gene-celltype-image", params),
+        prepareGenePlotAsset(base, "status_compare", "gene-status-compare-image", params),
+    ]);
 }
 
-function setImageLink(imageId, src, version = state.imageVersion) {
+function clearGeneImages() {
+    [
+        "gene-feature-image",
+        "gene-density-image",
+        "gene-organ-image",
+        "gene-status-image",
+        "gene-celltype-image",
+        "gene-status-compare-image",
+    ].forEach((imageId) => {
+        const image = document.getElementById(imageId);
+        if (!image) {
+            return;
+        }
+        image.removeAttribute("src");
+        image.dataset.fullsrc = "";
+        const frame = image.closest("[data-media-frame]");
+        if (frame) {
+            frame.classList.remove("is-loading");
+            frame.classList.remove("is-loaded");
+        }
+    });
+}
+
+function prepareGenePlotAsset(base, plotName, imageId, params) {
+    const assetBase = `${base}/plots/${plotName}`;
+    const query = params.toString();
+    const pngHref = `${assetBase}.png?${query}`;
+    setDownloadLink(`${imageId.replace("-image", "")}-download-png`, pngHref, `${state.gene}_${plotName}.png`);
+    setDownloadLink(`${imageId.replace("-image", "")}-download-pdf`, `${assetBase}.pdf?${query}`, `${state.gene}_${plotName}.pdf`);
+    return {imageId, src: pngHref};
+}
+
+function appendGeneMultiParams(params, key, values, emptyFallback) {
+    if (Array.isArray(values) && values.length) {
+        values.forEach((value) => params.append(key, value));
+        return;
+    }
+    if (emptyFallback !== undefined && emptyFallback !== null && emptyFallback !== "") {
+        params.set(key, emptyFallback);
+    }
+}
+
+function setImageLink(imageId, src, version = state.imageVersion, onComplete = null) {
     const image = document.getElementById(imageId);
     const frame = image.closest("[data-media-frame]");
     if (frame) {
@@ -715,11 +896,17 @@ function setImageLink(imageId, src, version = state.imageVersion) {
             frame.classList.add("is-loaded");
             frame.classList.remove("is-loading");
         }
+        if (typeof onComplete === "function") {
+            onComplete();
+        }
     };
 
     image.onerror = () => {
         if (frame) {
             frame.classList.remove("is-loading");
+        }
+        if (typeof onComplete === "function") {
+            onComplete();
         }
     };
 
@@ -731,6 +918,33 @@ function setImageLink(imageId, src, version = state.imageVersion) {
     if (image.complete && image.naturalWidth > 0) {
         image.onload();
     }
+}
+
+async function queueGeneImageLoads(loads) {
+    const runId = ++state.geneImageRunId;
+    const concurrency = 2;
+    for (let idx = 0; idx < loads.length; idx += concurrency) {
+        if (runId !== state.geneImageRunId) {
+            return;
+        }
+        const batch = loads.slice(idx, idx + concurrency);
+        await Promise.all(batch.map((load) => loadGeneImage(load, runId)));
+    }
+}
+
+function loadGeneImage(load, runId) {
+    return new Promise((resolve) => {
+        if (runId !== state.geneImageRunId) {
+            resolve();
+            return;
+        }
+        const image = document.getElementById(load.imageId);
+        if (!image) {
+            resolve();
+            return;
+        }
+        setImageLink(load.imageId, load.src, state.imageVersion, resolve);
+    });
 }
 
 function setDownloadLink(linkId, href, filename) {
@@ -832,11 +1046,12 @@ function setQueryBusy(busy) {
 }
 
 function updateGeneFilterSummary() {
-    const organ = state.geneFilters.organ || "ALL";
-    const condition = state.geneFilters.condition_group || "Any";
-    const celltype = state.geneFilters.celltype || "Any";
+    const organ = state.geneFilters.organs.length ? state.geneFilters.organs.join(", ") : "Any";
+    const status = state.geneFilters.status || "Any";
+    const celltype = state.geneFilters.celltypes.length ? state.geneFilters.celltypes.join(", ") : "Any";
     document.getElementById("gene-current-organ").textContent = `Organ: ${organ}`;
-    document.getElementById("gene-current-filters").textContent = `Condition / Celltype: ${condition} / ${celltype}`;
+    document.getElementById("gene-current-status").textContent = `Status: ${status}`;
+    document.getElementById("gene-current-celltype").textContent = `Celltype: ${celltype}`;
 }
 
 function updateQueryStateBadge() {
@@ -1005,7 +1220,7 @@ function compactDatasetLabel(dataset) {
     }
     if (datasetId.includes("C3_")) {
         const organToken = (datasetId.match(/C3_([A-Z_]+?)_NEUROENDO/) || [])[1] || "C3";
-        return `FinnGen ${humanizeToken(organToken)}`;
+        return `FinnGen ${humanizeToken(organToken)} Cancer`;
     }
     if (datasetId.includes("Mix_cancer")) {
         return "GWAS Pan-cancer";
@@ -1046,19 +1261,19 @@ function humanizeToken(value) {
 
 function humanizeCancerToken(value) {
     const normalized = String(value)
-        .replace(/_cancer$/i, "")
-        .replace(/_African_American$/i, " AA")
+        .replace(/_African_American$/i, "")
         .replace(/_/g, " ");
-    return normalized
+    const titled = normalized
         .split(" ")
         .filter(Boolean)
         .map((part) => {
-            if (part.toUpperCase() === "AA") {
-                return "AA";
-            }
             return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
         })
         .join(" ");
+    if (/Cancer$/i.test(titled) || titled === "Pan-cancer") {
+        return titled;
+    }
+    return `${titled} Cancer`;
 }
 
 document.addEventListener("DOMContentLoaded", init);
