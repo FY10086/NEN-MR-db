@@ -220,24 +220,30 @@ function renderDatasetCatalog() {
     const selected = document.getElementById("dataset-select").value;
     list.innerHTML = state.datasets.map((dataset, index) => {
         const isSelected = dataset.dataset_id === selected;
+        const rawLabel = traitRawDatasetLabel(dataset);
+        const thresholdLabels = traitThresholdLabels(dataset);
         return `
-            <article class="dataset-card ${isSelected ? "active" : ""} organ-${escapeHtml(organGroup(dataset))}" style="--item-index:${index}">
+            <article class="dataset-card trait-dataset-card ${isSelected ? "active" : ""} organ-${escapeHtml(organGroup(dataset))}" style="--item-index:${index}">
                 <button
-                    class="catalog-pick"
+                    class="catalog-pick trait-catalog-pick"
                     type="button"
                     data-dataset="${escapeHtml(dataset.dataset_id)}"
                     aria-pressed="${isSelected ? "true" : "false"}"
                     aria-label="Select ${escapeHtml(datasetBadgeLabel(dataset))}"
+                    title="${escapeHtml(datasetBadgeLabel(dataset))}"
                 >
-                    <div class="dataset-copy">
-                        <div class="dataset-name">${escapeHtml(traitCardName(dataset))}</div>
+                    <div class="trait-card-topline">
+                        <span class="trait-source-chip">${escapeHtml(traitSourcePairLabel(dataset))}</span>
                     </div>
-                    <div class="dataset-meta-row">
-                        <span class="dataset-chip">${escapeHtml(traitDatasetSourceLabel(dataset))}</span>
-                        <span class="dataset-chip">${escapeHtml(traitDatasetProjectLabel(dataset))}</span>
+                    <div class="trait-dataset-main">
+                        <span class="trait-dataset-title">${escapeHtml(traitCardName(dataset))}</span>
+                        <span class="trait-dataset-subtitle">${escapeHtml(traitDatasetTag(dataset))}</span>
                     </div>
-                    <div class="dataset-footer dataset-footer-center">
-                        <span class="meta-chip ${isSelected ? "is-selected" : "is-idle"}">${isSelected ? "✓ Selected" : "Select"}</span>
+                    <div class="trait-card-footer">
+                        <span class="trait-threshold-group" aria-label="Available instrument thresholds">
+                            ${thresholdLabels.map((label) => `<span class="trait-threshold-chip">${escapeHtml(label)}</span>`).join("")}
+                        </span>
+                        <span class="trait-action-pill ${isSelected ? "selected" : ""}">${isSelected ? "✓ Selected" : "Select"}</span>
                     </div>
                 </button>
             </article>
@@ -257,7 +263,7 @@ function renderIvOptions() {
     const select = document.getElementById("iv-strength-select");
     const options = dataset.iv_strength_options?.length ? dataset.iv_strength_options : ["-6", "-8"];
     const selected = options.includes(select.value) ? select.value : options[0];
-    select.innerHTML = options.map((value) => `<option value="${escapeHtml(value)}">10^${escapeHtml(value)}</option>`).join("");
+    select.innerHTML = options.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(formatIvStrengthLabel(value))}</option>`).join("");
     select.value = selected;
 }
 
@@ -340,7 +346,7 @@ async function runQuery() {
 function renderResultView() {
     const dataset = findDataset(state.query.dataset_id);
     document.getElementById("query-summary").textContent =
-        `${datasetBadgeLabel(dataset)} · 10^${state.query.iv_strength} · ${state.query.significance_mode} · ${state.result.row_count} rows`;
+        `${datasetBadgeLabel(dataset)} · ${formatIvStrengthLabel(state.query.iv_strength)} · ${state.query.significance_mode} · ${state.result.row_count} rows`;
     document.getElementById("summary-row-count").textContent = String(state.result.row_count);
     document.getElementById("summary-methods").textContent = state.query.methods.join(", ");
     document.getElementById("summary-threshold").textContent = formatThresholdLabel();
@@ -706,14 +712,14 @@ function buildIdleBadgeText() {
     const payload = collectQueryPayload();
     const dataset = findDataset(payload.dataset_id);
     const datasetShort = dataset.display_name ? dataset.display_name.slice(0, 18) : "Idle";
-    return `${datasetShort} / 10^${payload.iv_strength}`;
+    return `${datasetShort} / ${formatIvStrengthLabel(payload.iv_strength)}`;
 }
 
 function syncSidebarSnapshot() {
     const dataset = findDataset(document.getElementById("dataset-select").value);
     document.getElementById("active-dataset-label").textContent = datasetBadgeLabel(dataset);
     document.getElementById("matched-rows").textContent = state.result ? String(state.result.row_count) : "0";
-    document.getElementById("active-iv-label").textContent = `10^${document.getElementById("iv-strength-select").value}`;
+    document.getElementById("active-iv-label").textContent = formatIvStrengthLabel(document.getElementById("iv-strength-select").value);
 }
 
 function refreshImageVersion() {
@@ -745,6 +751,9 @@ function compactTraitDatasetLabel(dataset) {
     if (!datasetId) {
         return "Dataset";
     }
+    if (datasetId.startsWith("C3_")) {
+        return `FinnGen ${traitCardName(dataset)}`;
+    }
     if (datasetId.includes("Mix_cancer")) {
         return "GWAS Pan-cancer";
     }
@@ -754,6 +763,9 @@ function compactTraitDatasetLabel(dataset) {
 
 function traitDatasetTag(dataset) {
     const datasetId = dataset?.dataset_id || "";
+    if (datasetId.startsWith("C3_")) {
+        return "R12 + UKB";
+    }
     const gcstMatch = datasetId.match(/GCST\d+/i);
     if (gcstMatch) {
         return gcstMatch[0].toUpperCase();
@@ -763,23 +775,93 @@ function traitDatasetTag(dataset) {
 
 function traitCardName(dataset) {
     const id = dataset?.dataset_id || "";
-    if (id.includes("Lung_cancer_African_American")) {
-        return "Lung Cancer";
+    const name = dataset?.display_name || humanizeTraitCancerToken(id);
+    if (/Pan-cancer/i.test(name)) {
+        return "Pan-cancer";
     }
-    if (id.includes("Lung_cancer")) {
-        return "Lung Cancer";
-    }
-    return dataset?.display_name || "Dataset";
+    return name
+        .replace(/ African American$/i, "")
+        .replace(/ Cancer$/i, "")
+        .replace(/ Neuroendocrine$/i, "")
+        .trim() || "Dataset";
 }
 
 function traitDatasetSourceLabel(dataset) {
     const id = dataset?.dataset_id || "";
+    if (id.startsWith("C3_")) {
+        return "FinnGen";
+    }
     return id.startsWith("GCST") ? "GWAS Catalog" : "Trait MR";
 }
 
+function traitSourcePairLabel(dataset) {
+    const id = dataset?.dataset_id || "";
+    if (id.startsWith("C3_")) {
+        return "FinnGen → UKB";
+    }
+    if (id.startsWith("GCST")) {
+        return "GWAS → FinnGen";
+    }
+    return "Trait MR";
+}
+
+function traitRawDatasetLabel(dataset) {
+    const id = dataset?.dataset_id || "";
+    if (!id) {
+        return "Dataset";
+    }
+    const gcstMatch = id.match(/^(GCST\d+)/i);
+    if (gcstMatch) {
+        return gcstMatch[0].toUpperCase();
+    }
+    return id;
+}
+
+function traitThresholdLabels(dataset) {
+    const values = dataset?.iv_strength_options?.length ? dataset.iv_strength_options : ["-6", "-8"];
+    return values.map((value) => {
+        if (value === "-6" || value === "1e-06") return "1e-6";
+        if (value === "-8" || value === "1e-08") return "1e-8";
+        return String(value);
+    });
+}
+
 function traitDatasetProjectLabel(dataset) {
-    const match = (dataset?.dataset_id || "").match(/^(GCST\d+)/i);
+    const id = dataset?.dataset_id || "";
+    if (id.startsWith("C3_")) {
+        return id;
+    }
+    const match = id.match(/^(GCST\d+)/i);
     return match ? `Project ${match[1]}` : "Project";
+}
+
+function formatTraitDatasetProjectLabel(dataset) {
+    const text = traitDatasetProjectLabel(dataset);
+    if (!text.startsWith("C3_")) {
+        return escapeHtml(text);
+    }
+    return splitFinnGenTraitId(text)
+        .map((part) => `<span>${escapeHtml(part)}</span>`)
+        .join("");
+}
+
+function splitFinnGenTraitId(value) {
+    const text = String(value || "");
+    if (!text.startsWith("C3_")) {
+        return [text];
+    }
+    const parts = text.split("_");
+    const neuroIndex = parts.findIndex((part) => part.startsWith("NEURO"));
+    if (neuroIndex > 1) {
+        return [
+            parts.slice(0, neuroIndex).join("_"),
+            parts.slice(neuroIndex).join("_"),
+        ];
+    }
+    return [
+        parts.slice(0, 2).join("_"),
+        parts.slice(2).join("_"),
+    ].filter(Boolean);
 }
 
 function organGroup(dataset) {
@@ -788,8 +870,21 @@ function organGroup(dataset) {
     if (id.includes("LUNG")) return "lung";
     if (id.includes("PANCREAS")) return "pancreas";
     if (id.includes("STOMACH")) return "stomach";
+    if (id.includes("SMALL_INTESTINE")) return "small-intestine";
+    if (id.includes("RECTUM")) return "rectum";
     if (id.includes("COLORECTAL") || id.includes("COLON") || id.includes("RECT")) return "colorectal";
     return "other";
+}
+
+function formatIvStrengthLabel(value) {
+    const text = String(value || "");
+    if (text.startsWith("1e-")) {
+        return `10^-${Number(text.slice(3))}`;
+    }
+    if (text.startsWith("-")) {
+        return `10^${text}`;
+    }
+    return text;
 }
 
 function humanizeTraitCancerToken(value) {

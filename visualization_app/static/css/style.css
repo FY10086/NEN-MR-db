@@ -338,7 +338,7 @@ th,
 
 .query-panel {
     display: grid;
-    gap: 16px;
+    gap: 12px;
 }
 
 .query-panel > .panel-kicker {
@@ -619,7 +619,7 @@ option {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 12px;
     width: 100%;
     padding: 0 28px;
     min-height: 70px;
@@ -962,7 +962,7 @@ option {
 .about-contact-grid,
 .about-stat-grid {
     display: grid;
-    gap: 16px;
+    gap: 12px;
 }
 
 .about-stat-stack-spacious {
@@ -1062,14 +1062,14 @@ option {
 
 .view-panel {
     display: grid;
-    gap: 16px;
+    gap: 12px;
     max-width: var(--workspace-max);
 }
 
 .workspace-hero {
     display: grid;
     grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.9fr);
-    gap: 16px;
+    gap: 12px;
     align-items: end;
 }
 
@@ -1157,8 +1157,14 @@ option {
 
 .catalog-note {
     margin: 0 0 18px;
-    max-width: 72ch;
+    max-width: 88ch;
     color: rgba(232, 240, 238, 0.74);
+    line-height: 1.62;
+}
+
+.catalog-note-secondary {
+    margin-top: -10px;
+    max-width: 88ch;
 }
 
 .dataset-card {
@@ -1244,6 +1250,17 @@ option {
     white-space: nowrap;
 }
 
+.table-note {
+    margin: -4px 0 14px;
+    max-width: 88ch;
+    font-size: 0.92rem;
+    line-height: 1.62;
+}
+
+.table-note-secondary {
+    margin-top: -6px;
+}
+
 .dataset-id {
     font-family: var(--font-mono);
     color: var(--text-muted);
@@ -1276,6 +1293,90 @@ option {
     font-size: 0.7rem;
     white-space: nowrap;
     flex-shrink: 0;
+}
+
+body.trait-mr-page .dataset-catalog {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 18px !important;
+}
+
+body.trait-mr-page .trait-dataset-card {
+    min-height: 168px !important;
+    display: flex !important;
+}
+
+body.trait-mr-page .trait-catalog-pick {
+    display: grid !important;
+    place-items: center !important;
+    min-height: 168px !important;
+    padding: 24px 18px !important;
+    text-align: center !important;
+}
+
+body.trait-mr-page .trait-dataset-label {
+    display: grid;
+    grid-template-rows: auto auto;
+    align-content: center;
+    justify-items: center;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+}
+
+body.trait-mr-page .trait-dataset-primary,
+body.trait-mr-page .trait-dataset-secondary {
+    width: 100%;
+    min-width: 0;
+    text-align: center;
+    overflow-wrap: anywhere;
+    word-break: normal;
+}
+
+body.trait-mr-page .trait-dataset-primary {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+}
+
+body.trait-mr-page .trait-dataset-primary {
+    gap: 6px;
+    color: var(--text);
+    font-size: 0.98rem;
+    font-weight: 800;
+    line-height: 1.25;
+    -webkit-line-clamp: 2;
+}
+
+body.trait-mr-page .trait-dataset-source {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: uppercase;
+}
+
+body.trait-mr-page .trait-dataset-name {
+    display: inline;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+}
+
+body.trait-mr-page .trait-dataset-secondary {
+    display: grid;
+    gap: 2px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+body.trait-mr-page .trait-dataset-secondary span {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .dataset-footer {
@@ -1355,7 +1456,7 @@ option {
     min-height: 34px;
     padding: 0 12px;
     border-radius: 999px;
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     font-weight: 600;
     white-space: nowrap;
     max-width: 100%;
@@ -1567,7 +1668,7 @@ option {
 .results-figure-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
+    gap: 12px;
     align-items: stretch;
     grid-auto-rows: 1fr;
     margin-top: 18px;
@@ -1780,6 +1881,111 @@ tbody tr:hover {
 
 .gene-note-card {
     min-height: 100%;
+}
+
+.gene-literature-card {
+    margin-top: 24px;
+}
+
+.gene-literature-grid {
+    display: grid;
+    grid-template-columns: minmax(180px, 0.45fr) minmax(260px, 1fr);
+    gap: 14px;
+    margin-top: 18px;
+}
+
+.gene-literature-identity,
+.gene-literature-count {
+    min-height: 96px;
+    padding: 18px;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.gene-literature-identity {
+    display: grid;
+    align-content: center;
+    gap: 8px;
+}
+
+.gene-literature-identity strong,
+.gene-literature-count strong {
+    color: var(--paper-strong);
+    font-size: clamp(1.35rem, 2vw, 2.1rem);
+    line-height: 1;
+}
+
+.gene-literature-count {
+    display: grid;
+    align-content: center;
+    gap: 8px;
+    width: 100%;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.gene-literature-count:disabled {
+    cursor: default;
+    opacity: 0.74;
+}
+
+.gene-literature-count:not(:disabled):hover {
+    border-color: rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.07);
+}
+
+.gene-literature-count span:last-child {
+    color: var(--accent-strong);
+    font-size: 0.86rem;
+    font-weight: 800;
+}
+
+.gene-literature-status,
+.gene-literature-disclaimer {
+    margin: 14px 0 0;
+    color: var(--text-soft);
+    font-size: 0.92rem;
+    line-height: 1.55;
+}
+
+.gene-literature-status.is-warning {
+    color: var(--paper-strong);
+}
+
+.gene-literature-disclaimer {
+    font-size: 0.8rem;
+}
+
+.gene-literature-results {
+    display: grid;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.gene-literature-item {
+    padding: 14px 16px;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.gene-literature-item a {
+    color: var(--paper-strong);
+    font-weight: 800;
+    line-height: 1.35;
+}
+
+.gene-literature-item a:hover {
+    color: var(--accent-strong);
+}
+
+.gene-literature-item p {
+    margin: 7px 0 0;
+    color: var(--text-soft);
+    font-size: 0.84rem;
+    line-height: 1.45;
 }
 
 .gene-figure-intro-card {
@@ -2264,6 +2470,31 @@ html[data-theme="light"] .multi-select-empty {
     color: var(--text-soft);
 }
 
+html[data-theme="light"] .gene-literature-identity,
+html[data-theme="light"] .gene-literature-count,
+html[data-theme="light"] .gene-literature-item {
+    border-color: rgba(52, 75, 67, 0.11);
+    background: linear-gradient(180deg, rgba(252, 253, 249, 0.99), rgba(245, 248, 242, 0.97));
+}
+
+html[data-theme="light"] .gene-literature-identity strong,
+html[data-theme="light"] .gene-literature-count strong,
+html[data-theme="light"] .gene-literature-status.is-warning,
+html[data-theme="light"] .gene-literature-item a {
+    color: var(--text-strong);
+}
+
+html[data-theme="light"] .gene-literature-status,
+html[data-theme="light"] .gene-literature-disclaimer,
+html[data-theme="light"] .gene-literature-item p {
+    color: var(--text-soft);
+}
+
+html[data-theme="light"] .gene-literature-count:not(:disabled):hover {
+    border-color: rgba(109, 147, 130, 0.24);
+    background: rgba(241, 247, 241, 0.98);
+}
+
 html[data-theme="light"] .method-option,
 html[data-theme="light"] .snapshot-card,
 html[data-theme="light"] .dataset-card {
@@ -2628,6 +2859,10 @@ html[data-theme="light"] .about-divider {
     .workspace {
         padding-left: 0;
     }
+
+    body.trait-mr-page .dataset-catalog {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
 }
 
 @media (max-width: 1120px) {
@@ -2693,6 +2928,7 @@ html[data-theme="light"] .about-divider {
 
     .control-grid,
     .snapshot-grid,
+    .gene-literature-grid,
     .hero-boards,
     .filter-grid.compact,
     .canvas-grid,
@@ -2709,6 +2945,10 @@ html[data-theme="light"] .about-divider {
 
     .dataset-catalog {
         grid-template-columns: 1fr;
+    }
+
+    body.trait-mr-page .dataset-catalog {
+        grid-template-columns: 1fr !important;
     }
 
     .workspace-hero h2 {
@@ -2791,4 +3031,193 @@ html[data-theme="light"] .about-divider {
     table {
         min-width: 720px;
     }
+}
+
+/* Trait MR dataset catalog card redesign - 2026-05-28 */
+body.trait-mr-page .dataset-catalog {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 24px !important;
+    align-items: stretch;
+}
+
+body.trait-mr-page .trait-dataset-card {
+    min-height: 168px !important;
+    display: flex !important;
+    overflow: hidden;
+    transition:
+        transform 160ms ease,
+        border-color 160ms ease,
+        box-shadow 160ms ease,
+        background 160ms ease;
+}
+
+body.trait-mr-page .trait-dataset-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 34px rgba(38, 78, 65, 0.14);
+}
+
+body.trait-mr-page .trait-dataset-card.active {
+    background:
+        radial-gradient(circle at 18% 12%, rgba(var(--dataset-accent-rgb), 0.22), transparent 48%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(239, 248, 244, 0.96));
+    border-color: rgba(var(--dataset-accent-rgb), 0.58);
+    box-shadow:
+        0 18px 34px rgba(38, 78, 65, 0.16),
+        inset 0 0 0 1px rgba(var(--dataset-accent-rgb), 0.18);
+}
+
+body.trait-mr-page .trait-catalog-pick {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    min-height: 168px !important;
+    padding: 18px 20px !important;
+    text-align: left !important;
+    gap: 12px;
+}
+
+body.trait-mr-page .trait-card-topline,
+body.trait-mr-page .trait-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+}
+
+body.trait-mr-page .trait-source-chip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    min-height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(var(--dataset-accent-rgb), 0.24);
+    background: rgba(var(--dataset-accent-rgb), 0.10);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+body.trait-mr-page .trait-dataset-main {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+}
+
+body.trait-mr-page .trait-dataset-title {
+    color: var(--text-strong);
+    font-size: 1.2rem;
+    font-weight: 900;
+    line-height: 1.18;
+    letter-spacing: -0.01em;
+}
+
+body.trait-mr-page .trait-dataset-subtitle {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+}
+
+body.trait-mr-page .trait-dataset-id {
+    display: -webkit-box;
+    min-height: 2.6em;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    font-weight: 800;
+    line-height: 1.3;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+body.trait-mr-page .trait-card-footer {
+    margin-top: auto;
+    padding-top: 2px;
+}
+
+body.trait-mr-page .trait-threshold-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+body.trait-mr-page .trait-threshold-chip,
+body.trait-mr-page .trait-action-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 900;
+    white-space: nowrap;
+}
+
+body.trait-mr-page .trait-threshold-chip {
+    border: 1px solid rgba(15, 24, 29, 0.10);
+    background: rgba(255, 255, 255, 0.72);
+    color: var(--text-muted);
+}
+
+body.trait-mr-page .trait-action-pill {
+    flex-shrink: 0;
+    border: 1px solid rgba(var(--dataset-accent-rgb), 0.28);
+    background: rgba(var(--dataset-accent-rgb), 0.10);
+    color: var(--text);
+}
+
+body.trait-mr-page .trait-action-pill.selected {
+    border-color: rgba(71, 126, 106, 0.50);
+    background: linear-gradient(135deg, #477e6a, #6fa995);
+    color: #fff;
+    box-shadow: 0 10px 18px rgba(71, 126, 106, 0.18);
+}
+
+body.trait-mr-page .trait-dataset-label,
+body.trait-mr-page .trait-dataset-primary,
+body.trait-mr-page .trait-dataset-secondary,
+body.trait-mr-page .trait-dataset-source,
+body.trait-mr-page .trait-dataset-name {
+    text-align: inherit;
+}
+
+@media (max-width: 1700px) {
+    body.trait-mr-page .dataset-catalog {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 1180px) {
+    body.trait-mr-page .dataset-catalog {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 760px) {
+    body.trait-mr-page .dataset-catalog {
+        grid-template-columns: 1fr !important;
+    }
+
+    body.trait-mr-page .trait-catalog-pick {
+        min-height: 158px !important;
+    }
+}
+
+body.trait-mr-page .trait-dataset-id {
+    display: none !important;
 }

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bidirectional MR | NEN-MRdb</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=20260420b">
+    <link rel="stylesheet" href="/static/css/style.css?v=20260527e">
     <script>
         (function () {
             try {
@@ -16,7 +16,7 @@
         }());
     </script>
 </head>
-<body data-view="trait-mr">
+<body class="trait-mr-page" data-view="trait-mr">
     <div class="ambient-shell" aria-hidden="true">
         <div class="ambient ambient-a"></div>
         <div class="ambient ambient-b"></div>
@@ -142,7 +142,7 @@
                             <span id="dataset-count" class="meta-chip">0 records</span>
                         </div>
                         <p class="catalog-note">
-                            The selected dataset card stays in sync with the left query builder. Use the instrument threshold selector to switch between the `10^-6` and `10^-8` result files for the same disease cohort.
+                            Select a cohort and IV threshold (1e-6 / 1e-8). GWAS Catalog datasets map to FinnGen traits; FinnGen datasets map to UKB Neale traits.
                         </p>
                         <div id="dataset-catalog-list" class="dataset-catalog"></div>
                     </section>
@@ -195,6 +195,12 @@
                             </div>
                             <span id="page-indicator" class="meta-chip">Page 1 / 1</span>
                         </div>
+                        <p class="workspace-copy table-note">
+                            Direction depends on available genetic instruments. If a neuroendocrine neoplasm endpoint has no SNPs passing the selected instrument threshold, it is retained only as the outcome and exposure-to-NEN records are shown.
+                        </p>
+                        <p class="workspace-copy table-note table-note-secondary">
+                            Sensitivity analyses follow the number of instruments: records with one SNP are not tested, two SNPs report heterogeneity only, three SNPs report heterogeneity and pleiotropy, and four or more SNPs report the full set. Although MR-PRESSO can be computed at nsnp = 3, leave-one-out leaves only two IVs, so outlier detection and the Distortion test are not statistically meaningful; this study reports the MR-PRESSO global test P value only when nsnp >= 4.
+                        </p>
 
                         <div class="table-wrap">
                             <table id="results-table">
@@ -370,6 +376,6 @@
 
     <script src="/static/vendor/gsap.min.js?v=20260411b"></script>
     <script src="/static/js/theme.js?v=20260411b"></script>
-    <script src="/static/js/trait-mr.js?v=20260420b"></script>
+    <script src="/static/js/trait-mr.js?v=20260527e"></script>
 </body>
 </html>
