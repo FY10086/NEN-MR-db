@@ -229,17 +229,18 @@ function renderDatasetCatalog() {
                     data-dataset="${escapeHtml(dataset.dataset_id)}"
                     aria-pressed="${isSelected ? "true" : "false"}"
                     aria-label="Select ${escapeHtml(datasetBadgeLabel(dataset))}"
-                    title="${escapeHtml(datasetBadgeLabel(dataset))}"
+                    title="${escapeHtml(datasetBadgeLabel(dataset))} · ${escapeHtml(rawLabel)}"
                 >
-                    <div class="trait-card-topline">
-                        <span class="trait-source-chip">${escapeHtml(traitSourcePairLabel(dataset))}</span>
+                    <div class="dataset-copy">
+                        <div class="dataset-name" title="${escapeHtml(datasetBadgeLabel(dataset))}">${escapeHtml(traitCardName(dataset))}</div>
                     </div>
-                    <div class="trait-dataset-main">
-                        <span class="trait-dataset-title">${escapeHtml(traitCardName(dataset))}</span>
-                        <span class="trait-dataset-subtitle">${escapeHtml(traitDatasetTag(dataset))}</span>
+                    <div class="dataset-meta-row">
+                        <span class="dataset-chip">${escapeHtml(traitDatasetSourceLabel(dataset))}</span>
+                        <span class="dataset-chip">${escapeHtml(traitDatasetTag(dataset))}</span>
                     </div>
-                    <div class="trait-card-footer">
-                        <span class="trait-action-pill ${isSelected ? "selected" : ""}">${isSelected ? "✓ Selected" : "Select"}</span>
+                    <div class="dataset-footer">
+                        <span class="dataset-sc-badge sc-available trait-direction-badge" title="${escapeHtml(traitSourcePairLabel(dataset))}">MR Data +</span>
+                        <span class="meta-chip ${isSelected ? "is-selected" : "is-idle"}">${isSelected ? "✓ Selected" : "Select"}</span>
                     </div>
                 </button>
             </article>

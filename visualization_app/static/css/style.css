@@ -3207,3 +3207,58 @@ body.trait-mr-page .trait-dataset-name {
 body.trait-mr-page .trait-dataset-id {
     display: none !important;
 }
+
+/* Trait MR catalog aligned to eQTL dataset cards - 2026-05-28 */
+body.trait-mr-page .dataset-catalog {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 18px !important;
+    align-items: stretch;
+}
+
+body.trait-mr-page .trait-dataset-card {
+    min-height: 132px !important;
+    display: block !important;
+}
+
+body.trait-mr-page .trait-catalog-pick {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    place-items: initial !important;
+    min-height: 132px !important;
+    padding: 14px !important;
+    gap: 10px !important;
+    text-align: left !important;
+}
+
+body.trait-mr-page .trait-catalog-pick .dataset-name {
+    font-size: 1rem;
+    font-weight: 800;
+    line-height: 1.3;
+    letter-spacing: 0;
+}
+
+body.trait-mr-page .trait-direction-badge {
+    min-width: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+body.trait-mr-page .dataset-footer .meta-chip {
+    min-width: 110px;
+}
+
+@media (max-width: 1180px) {
+    body.trait-mr-page .dataset-catalog {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 760px) {
+    body.trait-mr-page .dataset-catalog {
+        grid-template-columns: 1fr !important;
+    }
+}
