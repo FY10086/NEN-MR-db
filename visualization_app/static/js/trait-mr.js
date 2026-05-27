@@ -221,7 +221,6 @@ function renderDatasetCatalog() {
     list.innerHTML = state.datasets.map((dataset, index) => {
         const isSelected = dataset.dataset_id === selected;
         const rawLabel = traitRawDatasetLabel(dataset);
-        const thresholdLabels = traitThresholdLabels(dataset);
         return `
             <article class="dataset-card trait-dataset-card ${isSelected ? "active" : ""} organ-${escapeHtml(organGroup(dataset))}" style="--item-index:${index}">
                 <button
@@ -240,9 +239,6 @@ function renderDatasetCatalog() {
                         <span class="trait-dataset-subtitle">${escapeHtml(traitDatasetTag(dataset))}</span>
                     </div>
                     <div class="trait-card-footer">
-                        <span class="trait-threshold-group" aria-label="Available instrument thresholds">
-                            ${thresholdLabels.map((label) => `<span class="trait-threshold-chip">${escapeHtml(label)}</span>`).join("")}
-                        </span>
                         <span class="trait-action-pill ${isSelected ? "selected" : ""}">${isSelected ? "✓ Selected" : "Select"}</span>
                     </div>
                 </button>
@@ -817,14 +813,6 @@ function traitRawDatasetLabel(dataset) {
     return id;
 }
 
-function traitThresholdLabels(dataset) {
-    const values = dataset?.iv_strength_options?.length ? dataset.iv_strength_options : ["-6", "-8"];
-    return values.map((value) => {
-        if (value === "-6" || value === "1e-06") return "1e-6";
-        if (value === "-8" || value === "1e-08") return "1e-8";
-        return String(value);
-    });
-}
 
 function traitDatasetProjectLabel(dataset) {
     const id = dataset?.dataset_id || "";

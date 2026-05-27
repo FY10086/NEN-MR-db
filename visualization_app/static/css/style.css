@@ -1301,7 +1301,7 @@ body.trait-mr-page .dataset-catalog {
 }
 
 body.trait-mr-page .trait-dataset-card {
-    min-height: 168px !important;
+    min-height: 142px !important;
     display: flex !important;
 }
 
@@ -3071,10 +3071,10 @@ body.trait-mr-page .trait-catalog-pick {
     flex-direction: column !important;
     align-items: stretch !important;
     justify-content: flex-start !important;
-    min-height: 168px !important;
-    padding: 18px 20px !important;
+    min-height: 142px !important;
+    padding: 16px 18px !important;
     text-align: left !important;
-    gap: 12px;
+    gap: 10px;
 }
 
 body.trait-mr-page .trait-card-topline,
@@ -3142,19 +3142,11 @@ body.trait-mr-page .trait-dataset-id {
 }
 
 body.trait-mr-page .trait-card-footer {
+    justify-content: flex-end;
     margin-top: auto;
-    padding-top: 2px;
+    padding-top: 0;
 }
 
-body.trait-mr-page .trait-threshold-group {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 7px;
-    min-width: 0;
-}
-
-body.trait-mr-page .trait-threshold-chip,
 body.trait-mr-page .trait-action-pill {
     display: inline-flex;
     align-items: center;
@@ -3166,12 +3158,6 @@ body.trait-mr-page .trait-action-pill {
     font-size: 0.72rem;
     font-weight: 900;
     white-space: nowrap;
-}
-
-body.trait-mr-page .trait-threshold-chip {
-    border: 1px solid rgba(15, 24, 29, 0.10);
-    background: rgba(255, 255, 255, 0.72);
-    color: var(--text-muted);
 }
 
 body.trait-mr-page .trait-action-pill {
@@ -3214,7 +3200,7 @@ body.trait-mr-page .trait-dataset-name {
     }
 
     body.trait-mr-page .trait-catalog-pick {
-        min-height: 158px !important;
+        min-height: 136px !important;
     }
 }
 
