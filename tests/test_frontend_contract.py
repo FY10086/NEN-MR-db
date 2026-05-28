@@ -105,6 +105,13 @@ class FrontendContractTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, html)
 
+    def test_trait_mr_source_chip_is_neutral_text_not_colored_pill(self):
+        css = Path("visualization_app/static/css/style.css").read_text()
+        self.assertIn("Trait MR neutral source label", css)
+        self.assertIn("body.trait-mr-page .trait-source-chip", css)
+        self.assertIn("background: transparent !important", css)
+        self.assertIn("border-color: transparent !important", css)
+
     def test_trait_mr_page_contains_search_and_results_workspace(self):
         html = Path("visualization_app/static/trait-mr.html").read_text()
         required_tokens = [

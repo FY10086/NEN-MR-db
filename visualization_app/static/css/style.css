@@ -3688,3 +3688,13 @@ body.trait-mr-page .dataset-footer .meta-chip {
     min-height: 28px !important;
     padding-inline: 12px !important;
 }
+
+/* Trait MR neutral source label - 2026-05-28 */
+body.trait-mr-page .trait-source-chip {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    padding-inline: 0 !important;
+    color: var(--text-soft) !important;
+}
+
