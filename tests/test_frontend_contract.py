@@ -105,12 +105,15 @@ class FrontendContractTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, html)
 
-    def test_trait_mr_source_chip_is_neutral_text_not_colored_pill(self):
+    def test_trait_mr_source_chip_matches_eqtl_neutral_pill(self):
+        js = Path("visualization_app/static/js/trait-mr.js").read_text()
         css = Path("visualization_app/static/css/style.css").read_text()
-        self.assertIn("Trait MR neutral source label", css)
+        self.assertIn("class=\"dataset-chip trait-source-chip\"", js)
+        self.assertIn("Trait MR neutral source chip, matching eQTL second-row pill format", css)
         self.assertIn("body.trait-mr-page .trait-source-chip", css)
-        self.assertIn("background: transparent !important", css)
-        self.assertIn("border-color: transparent !important", css)
+        self.assertIn("background: rgba(255, 255, 255, 0.84) !important", css)
+        self.assertIn("border-color: rgba(52, 75, 67, 0.12) !important", css)
+        self.assertIn("padding-inline: 10px !important", css)
 
     def test_trait_mr_page_contains_search_and_results_workspace(self):
         html = Path("visualization_app/static/trait-mr.html").read_text()

@@ -3689,12 +3689,35 @@ body.trait-mr-page .dataset-footer .meta-chip {
     padding-inline: 12px !important;
 }
 
-/* Trait MR neutral source label - 2026-05-28 */
+/* Trait MR neutral source chip, matching eQTL second-row pill format - 2026-05-28 */
 body.trait-mr-page .trait-source-chip {
-    background: transparent !important;
-    border-color: transparent !important;
+    background: rgba(255, 255, 255, 0.04) !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
     box-shadow: none !important;
-    padding-inline: 0 !important;
+    padding-inline: 10px !important;
+    border-radius: 999px !important;
+    color: var(--text-muted) !important;
+}
+
+html[data-theme="light"] body.trait-mr-page .trait-source-chip {
+    background: rgba(255, 255, 255, 0.84) !important;
+    border-color: rgba(52, 75, 67, 0.12) !important;
     color: var(--text-soft) !important;
 }
 
+
+/* Trait MR source chip final eQTL pill sizing - 2026-05-28 */
+body.trait-mr-page .trait-card-footer-actions .dataset-chip.trait-source-chip {
+    padding-inline: 10px !important;
+    min-height: 28px !important;
+    border-radius: 999px !important;
+    background: rgba(255, 255, 255, 0.04) !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    color: var(--text-muted) !important;
+}
+
+html[data-theme="light"] body.trait-mr-page .trait-card-footer-actions .dataset-chip.trait-source-chip {
+    background: rgba(255, 255, 255, 0.84) !important;
+    border-color: rgba(52, 75, 67, 0.12) !important;
+    color: var(--text-soft) !important;
+}
