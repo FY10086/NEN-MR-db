@@ -37,17 +37,32 @@ class FrontendContractTests(unittest.TestCase):
             'id="gene-organ-filter"',
             'id="gene-status-filter"',
             'id="gene-celltype-filter"',
+            'id="gene-literature-card"',
+            'id="gene-literature-count"',
+            'id="gene-literature-toggle"',
+            'id="gene-literature-results"',
             'id="gene-feature-download-pdf"',
             'id="gene-status-compare-download-pdf"',
             "MR Volcano Plot",
             "MR Forest Plot",
             "MR Sensitivity Analysis",
             "Atlas Feature Selection Scope",
+            "Literature Evidence",
             "Status Comparison",
         ]
         for token in required_tokens:
             with self.subTest(token=token):
                 self.assertIn(token, html)
+
+    def test_eqtl_frontend_marks_known_missing_sc_datasets_unavailable(self):
+        js = Path("visualization_app/static/js/app.js").read_text()
+        css = Path("visualization_app/static/css/style.css").read_text()
+        for token in ["C3_COLORECTAL", "C3_RECTUM", "SC Data -", "sc-unavailable"]:
+            with self.subTest(token=token):
+                self.assertIn(token, js)
+        self.assertIn(".dataset-card.sc-unavailable .dataset-sc-badge.sc-unavailable", css)
+        self.assertNotIn(".dataset-sc-badge.sc-unavailable::before", css)
+        self.assertNotIn(".dataset-card.sc-unavailable {", css)
 
     def test_index_contains_navigation_portal(self):
         html = Path("visualization_app/static/index.html").read_text()
@@ -65,6 +80,8 @@ class FrontendContractTests(unittest.TestCase):
         for token in required_tokens:
             with self.subTest(token=token):
                 self.assertIn(token, html)
+        self.assertNotIn("615868 Mendelian randomization analyses", html)
+        self.assertNotIn("268880 two-sample Mendelian randomization analyses", html)
 
     def test_about_page_contains_project_sections(self):
         html = Path("visualization_app/static/about.html").read_text()
@@ -74,6 +91,8 @@ class FrontendContractTests(unittest.TestCase):
             "Bidirectional MR",
             "Statistics",
             "Mendelian Randomization",
+            "6553 GWAS traits",
+            "3 data sources: FinnGen R12, GWAS Catalog, UKB Neale",
             "Neuroendocrine Neoplasms Single-Cell Atlas",
             "Contact Us",
             "Dr Lei Tang",

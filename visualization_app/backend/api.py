@@ -4,14 +4,19 @@ FastAPI application for the MR-guided visualization MVP.
 from __future__ import annotations
 
 import io
+import json
 import logging
 import os
+import re
 from collections import OrderedDict
 from contextlib import asynccontextmanager
+from html import unescape
 from pathlib import Path
 from threading import Lock
 from typing import List, Optional, Sequence
+from urllib.error import URLError
 from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
@@ -53,7 +58,15 @@ logger = logging.getLogger(__name__)
 
 RESULTS_ROOT = Path(os.environ.get("SCMR_RESULTS_ROOT", "/home/charles/MR/MR_analysis/results"))
 TRAIT_RESULTS_ROOT = Path(os.environ.get("SCMR_TRAIT_RESULTS_ROOT", "/home/charles/MR/MR_analysis/results/双病"))
+DEFAULT_TRAIT_EXTRA_RESULTS_ROOTS = ["/home/charles/MR/MR_analysis/results/finngen_ukb"]
+TRAIT_EXTRA_RESULTS_ROOTS = [
+    Path(root)
+    for root in os.environ.get("SCMR_TRAIT_EXTRA_RESULTS_ROOTS", os.pathsep.join(DEFAULT_TRAIT_EXTRA_RESULTS_ROOTS)).split(os.pathsep)
+    if root
+]
 GENE_PLOT_CACHE_LIMIT = int(os.environ.get("SCMR_GENE_PLOT_CACHE_LIMIT", "192"))
+GENE_LITERATURE_CACHE_LIMIT = int(os.environ.get("SCMR_GENE_LITERATURE_CACHE_LIMIT", "128"))
+LITERATURE_TIMEOUT_SECONDS = float(os.environ.get("SCMR_LITERATURE_TIMEOUT_SECONDS", "8"))
 H5AD_PATH = Path(
     os.environ.get(
         "SCMR_H5AD_PATH",
@@ -62,6 +75,8 @@ H5AD_PATH = Path(
 )
 _gene_plot_cache: OrderedDict[tuple, bytes] = OrderedDict()
 _gene_plot_cache_lock = Lock()
+_gene_literature_cache: OrderedDict[str, dict] = OrderedDict()
+_gene_literature_cache_lock = Lock()
 
 
 class MRQueryRequest(BaseModel):
@@ -79,7 +94,7 @@ class TraitMRQueryRequest(MRQueryRequest):
 async def lifespan(app: FastAPI):
     logger.info("Initializing visualization MVP resources")
     app.state.catalog = MRCatalog(RESULTS_ROOT)
-    app.state.trait_catalog = TraitMRCatalog(TRAIT_RESULTS_ROOT)
+    app.state.trait_catalog = TraitMRCatalog(TRAIT_RESULTS_ROOT, TRAIT_EXTRA_RESULTS_ROOTS)
     app.state.atlas = AtlasStore(H5AD_PATH)
     try:
         app.state.atlas.get_obs_frame()
@@ -141,7 +156,7 @@ def _atlas() -> AtlasStore:
 
 def _trait_catalog() -> TraitMRCatalog:
     if not hasattr(app.state, "trait_catalog"):
-        app.state.trait_catalog = TraitMRCatalog(TRAIT_RESULTS_ROOT)
+        app.state.trait_catalog = TraitMRCatalog(TRAIT_RESULTS_ROOT, TRAIT_EXTRA_RESULTS_ROOTS)
     return app.state.trait_catalog
 
 
@@ -488,6 +503,11 @@ def gene_context(gene: str, dataset_id: str = Query(...)):
     }
 
 
+@app.get("/api/gene/{gene}/literature")
+def gene_literature(gene: str):
+    return _get_gene_literature(gene)
+
+
 @app.get("/api/gene/{gene}/plots/{plot_name}.{fmt}")
 def gene_plot(
     gene: str,
@@ -547,6 +567,257 @@ def _build_gene_plot_frame(atlas: AtlasStore, gene: str) -> pd.DataFrame:
         status_column=status_column or "status",
         celltype_column=celltype_column,
     )
+
+
+def _get_gene_literature(gene: str) -> dict:
+    normalized_gene = str(gene).strip().upper()
+    if not normalized_gene:
+        raise HTTPException(status_code=400, detail="Gene is required")
+    cached = _read_gene_literature_cache(normalized_gene)
+    if cached is not None:
+        return cached
+
+    query = f"Neuroendocrine AND {normalized_gene}"
+    pubmed_url = "https://pubmed.ncbi.nlm.nih.gov/?" + urlencode({"term": query})
+    payload = {
+        "gene": normalized_gene,
+        "query": query,
+        "count": None,
+        "pubmed_url": pubmed_url,
+        "articles": [],
+        "source": "Europe PMC",
+        "error": "",
+    }
+    try:
+        payload.update(_fetch_europe_pmc_literature(query, normalized_gene))
+    except Exception as exc:
+        logger.warning("Europe PMC literature lookup failed for %s: %s", normalized_gene, exc)
+        try:
+            payload.update(_fetch_crossref_literature(query, normalized_gene))
+        except Exception as fallback_exc:
+            logger.warning("Crossref literature lookup failed for %s: %s", normalized_gene, fallback_exc)
+            payload["source"] = "Manual search"
+            payload["error"] = "Automated lookup could not be completed from this server. Open the search link to review records manually."
+
+    _write_gene_literature_cache(normalized_gene, payload)
+    return payload
+
+
+def _read_gene_literature_cache(gene: str) -> Optional[dict]:
+    with _gene_literature_cache_lock:
+        if gene not in _gene_literature_cache:
+            return None
+        cached = _gene_literature_cache.pop(gene)
+        _gene_literature_cache[gene] = cached
+        return cached
+
+
+def _write_gene_literature_cache(gene: str, payload: dict) -> None:
+    with _gene_literature_cache_lock:
+        _gene_literature_cache[gene] = payload
+        while len(_gene_literature_cache) > GENE_LITERATURE_CACHE_LIMIT:
+            _gene_literature_cache.popitem(last=False)
+
+
+def _fetch_europe_pmc_literature(query: str, gene: str) -> dict:
+    params = urlencode(
+        {
+            "query": query,
+            "format": "json",
+            "pageSize": "25",
+            "resultType": "core",
+        }
+    )
+    payload = _fetch_literature_json(f"https://www.ebi.ac.uk/europepmc/webservices/rest/search?{params}")
+    results = payload.get("resultList", {}).get("result", [])
+    filtered_results = _filter_literature_items_for_gene_and_nen(results, gene)
+    return {
+        "count": len(filtered_results),
+        "source": "Europe PMC",
+        "articles": [_parse_europe_pmc_article(item) for item in filtered_results[:8] if _parse_europe_pmc_article(item)],
+    }
+
+
+def _fetch_crossref_literature(query: str, gene: str) -> dict:
+    params = urlencode(
+        {
+            "query": query,
+            "rows": "25",
+            "select": "DOI,title,abstract,container-title,published-print,published-online,issued,URL,author",
+        }
+    )
+    payload = _fetch_literature_json(f"https://api.crossref.org/works?{params}")
+    message = payload.get("message", {})
+    items = message.get("items", [])
+    filtered_items = _filter_literature_items_for_gene_and_nen(items, gene)
+    return {
+        "count": len(filtered_items),
+        "source": "Crossref",
+        "articles": [_parse_crossref_article(item) for item in filtered_items[:8] if _parse_crossref_article(item)],
+    }
+
+
+def _fetch_literature_json(url: str) -> dict:
+    request = Request(url, headers={"User-Agent": "NEN-MRdb/0.1 (literature-lookup)"})
+    try:
+        with urlopen(request, timeout=LITERATURE_TIMEOUT_SECONDS) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except (TimeoutError, URLError, OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Literature request failed: {exc}") from exc
+
+
+def _parse_europe_pmc_article(item: dict) -> Optional[dict]:
+    title = _clean_literature_text(item.get("title") or "")
+    if not title:
+        return None
+    doi = str(item.get("doi") or "").strip()
+    pmid = str(item.get("pmid") or "").strip()
+    pmcid = str(item.get("pmcid") or "").strip()
+    journal_info = item.get("journalInfo") or {}
+    journal_obj = journal_info.get("journal") or {}
+    journal = str(journal_obj.get("title") or item.get("journalTitle") or "").strip()
+    pubdate = str(item.get("firstPublicationDate") or item.get("pubYear") or "")
+    url = _first_fulltext_url(item) or (f"https://doi.org/{doi}" if doi else "")
+    if not url and pmid:
+        url = f"https://europepmc.org/article/MED/{pmid}"
+    return {
+        "pmid": pmid,
+        "pmcid": pmcid,
+        "doi": doi,
+        "title": title,
+        "journal": journal,
+        "year": _extract_year(pubdate),
+        "authors": _split_europe_authors(item.get("authorString", ""))[:3],
+        "url": url,
+        "source": "Europe PMC",
+    }
+
+
+def _parse_crossref_article(item: dict) -> Optional[dict]:
+    title = _clean_literature_text(_first_value(item.get("title", [])))
+    if not title:
+        return None
+    doi = str(item.get("DOI") or "").strip()
+    return {
+        "pmid": "",
+        "pmcid": "",
+        "doi": doi,
+        "title": title,
+        "journal": _first_value(item.get("container-title", [])),
+        "year": _extract_crossref_year(item),
+        "authors": _parse_crossref_authors(item.get("author", []))[:3],
+        "url": str(item.get("URL") or "").strip() or (f"https://doi.org/{doi}" if doi else ""),
+        "source": "Crossref",
+    }
+
+
+def _filter_literature_items_for_gene_and_nen(items: list[dict], gene: str) -> list[dict]:
+    gene_patterns = _gene_match_patterns(gene)
+    nen_patterns = _nen_match_patterns()
+    if not gene_patterns:
+        return items
+    filtered = []
+    for item in items:
+        text = _literature_title_abstract_text(item)
+        if any(pattern.search(text) for pattern in gene_patterns) and any(pattern.search(text) for pattern in nen_patterns):
+            filtered.append(item)
+    return filtered
+
+
+def _gene_match_patterns(gene: str) -> list[re.Pattern]:
+    normalized = str(gene).strip().upper()
+    if not normalized:
+        return []
+    variants = {normalized}
+    match = re.match(r"^([A-Z]+)([0-9]+[A-Z0-9]*)$", normalized)
+    if match:
+        variants.add(f"{match.group(1)}-{match.group(2)}")
+    return [re.compile(r"(?<![A-Z0-9])" + re.escape(variant) + r"(?![A-Z0-9])", re.IGNORECASE) for variant in variants]
+
+
+def _nen_match_patterns() -> list[re.Pattern]:
+    terms = [
+        r"NENs?",
+        r"neuroendocrine",
+        r"neuro-endocrine",
+    ]
+    return [re.compile(r"(?<![A-Z0-9])" + term + r"(?![A-Z0-9])", re.IGNORECASE) for term in terms]
+
+
+def _literature_title_abstract_text(item: dict) -> str:
+    values = [
+        item.get("title"),
+        item.get("abstractText"),
+        _first_value(item.get("title", [])),
+        item.get("abstract"),
+    ]
+    return _clean_literature_text(" ".join(str(value or "") for value in values))
+
+
+def _clean_literature_text(text: str) -> str:
+    raw = unescape(str(text))
+    no_tags = re.sub(r"<[^>]+>", " ", raw)
+    return " ".join(no_tags.split())
+
+
+def _first_fulltext_url(item: dict) -> str:
+    full_text = item.get("fullTextUrlList", {}).get("fullTextUrl", [])
+    if isinstance(full_text, dict):
+        full_text = [full_text]
+    if not isinstance(full_text, list):
+        return ""
+    for entry in full_text:
+        if isinstance(entry, dict) and entry.get("url"):
+            return str(entry.get("url")).strip()
+    return ""
+
+
+def _first_value(values: object) -> str:
+    if isinstance(values, list) and values:
+        return str(values[0]).strip()
+    return ""
+
+
+def _split_europe_authors(author_string: str) -> list[str]:
+    if not author_string:
+        return []
+    return [part.strip() for part in str(author_string).split(",") if part.strip()]
+
+
+def _parse_crossref_authors(raw_authors: object) -> list[str]:
+    if not isinstance(raw_authors, list):
+        return []
+    names = []
+    for item in raw_authors:
+        if not isinstance(item, dict):
+            continue
+        given = str(item.get("given") or "").strip()
+        family = str(item.get("family") or "").strip()
+        name = " ".join(part for part in [given, family] if part)
+        if name:
+            names.append(name)
+    return names
+
+
+def _extract_year(value: str) -> str:
+    text = str(value or "")
+    match = re.search(r"\b(19|20)\d{2}\b", text)
+    return match.group(0) if match else ""
+
+
+def _extract_crossref_year(item: dict) -> str:
+    for field in ("published-print", "published-online", "issued"):
+        parts = item.get(field, {}).get("date-parts", [])
+        if parts and parts[0]:
+            return str(parts[0][0])
+    return ""
+
+
+def _safe_int(value: object) -> int:
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0
 
 
 def _obs_string_series(obs: pd.DataFrame, column: Optional[str]) -> pd.Series:

@@ -259,6 +259,105 @@ class APISmokeTests(unittest.TestCase):
         self.assertEqual(export_pdf.status_code, 200)
         self.assertEqual(export_pdf.headers["content-type"], "application/pdf")
 
+    def test_gene_literature_uses_europe_pmc_payload(self):
+        self.api._gene_literature_cache.clear()
+        self.api._fetch_europe_pmc_literature = lambda query, gene: {
+            "count": 2,
+            "source": "Europe PMC",
+            "articles": [
+                {
+                    "pmid": "123",
+                    "pmcid": "PMC123",
+                    "doi": "10.1000/example",
+                    "title": "Neuroendocrine GENE2 study",
+                    "journal": "Example Journal",
+                    "year": "2025",
+                    "authors": ["A Author", "B Author"],
+                    "url": "https://europepmc.org/article/MED/123",
+                    "source": "Europe PMC",
+                }
+            ],
+        }
+
+        response = self.client.get("/api/gene/GENE2/literature")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["gene"], "GENE2")
+        self.assertEqual(payload["query"], "Neuroendocrine AND GENE2")
+        self.assertEqual(payload["count"], 2)
+        self.assertEqual(payload["source"], "Europe PMC")
+        self.assertEqual(payload["articles"][0]["pmid"], "123")
+        self.assertEqual(payload["articles"][0]["pmcid"], "PMC123")
+        self.assertEqual(payload["articles"][0]["doi"], "10.1000/example")
+        self.assertEqual(payload["articles"][0]["journal"], "Example Journal")
+        self.assertEqual(payload["articles"][0]["year"], "2025")
+        self.assertIn("europepmc.org/article/MED/123", payload["articles"][0]["url"])
+        self.assertFalse(payload["error"])
+
+    def test_gene_literature_falls_back_to_crossref(self):
+        self.api._gene_literature_cache.clear()
+        self.api._fetch_europe_pmc_literature = lambda query, gene: (_ for _ in ()).throw(RuntimeError("network unavailable"))
+        self.api._fetch_crossref_literature = lambda query, gene: {
+            "count": 1,
+            "source": "Crossref",
+            "articles": [
+                {
+                    "pmid": "",
+                    "pmcid": "",
+                    "doi": "10.1000/crossref",
+                    "title": "GENE2 crossref article",
+                    "journal": "Fallback Journal",
+                    "year": "2024",
+                    "authors": [],
+                    "url": "https://doi.org/10.1000/crossref",
+                    "source": "Crossref",
+                }
+            ],
+        }
+
+        response = self.client.get("/api/gene/GENE2/literature")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["source"], "Crossref")
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(payload["articles"][0]["doi"], "10.1000/crossref")
+
+    def test_gene_literature_degrades_when_literature_sources_fail(self):
+        self.api._gene_literature_cache.clear()
+        self.api._fetch_europe_pmc_literature = lambda query, gene: (_ for _ in ()).throw(RuntimeError("network unavailable"))
+        self.api._fetch_crossref_literature = lambda query, gene: (_ for _ in ()).throw(RuntimeError("network unavailable"))
+
+        response = self.client.get("/api/gene/GENE2/literature")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertIsNone(payload["count"])
+        self.assertEqual(payload["articles"], [])
+        self.assertEqual(payload["source"], "Manual search")
+        self.assertIn("could not be completed", payload["error"])
+        self.assertIn("Neuroendocrine+AND+GENE2", payload["pubmed_url"])
+
+    def test_gene_literature_filter_requires_gene_and_nen_in_title_or_abstract(self):
+        items = [
+            {
+                "title": "PACS-1 controls regulated secretion",
+                "abstractText": "This neuroendocrine cell study tracks ACTH trafficking.",
+            },
+            {
+                "title": "PACS-1 controls regulated secretion",
+                "abstractText": "This endocrine study tracks ACTH trafficking.",
+                "journalTitle": "Neuroendocrine Reports",
+            },
+            {
+                "title": "Neuroendocrine tumor marker review",
+                "abstractText": "This article does not mention the selected gene.",
+                "doi": "10.1000/PACS1",
+            },
+        ]
+
+        filtered = self.api._filter_literature_items_for_gene_and_nen(items, "PACS1")
+
+        self.assertEqual(filtered, items[:1])
+
     def test_gene_context_supports_legacy_status_column(self):
         legacy_h5ad_path = self.root / "atlas_legacy.h5ad"
         build_legacy_fixture_h5ad(legacy_h5ad_path)

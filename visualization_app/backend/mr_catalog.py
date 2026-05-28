@@ -12,7 +12,7 @@ import pandas as pd
 
 DEFAULT_METHOD_SOURCE = "eQTL_GCST004746_Lung_cancer.csv"
 DEFAULT_TRAIT_METHOD_SOURCE = "GCST004746_Lung_cancer_-6.csv"
-TRAIT_IV_PATTERN = re.compile(r"_(?P<iv>-?\d+)\.csv$", re.IGNORECASE)
+TRAIT_IV_PATTERN = re.compile(r"_(?P<iv>(?:-?\d+)|(?:1e-\d+))\.csv$", re.IGNORECASE)
 TRAIT_PREFIX_PATTERN = re.compile(r"^[A-Za-z]+\d+_")
 
 TRAIT_CANCER_TOKEN_MAP = {
@@ -32,6 +32,15 @@ TRAIT_CANCER_TOKEN_MAP = {
     "THYROID": "THYROID_CANCER",
     "BLADDER": "BLADDER_CANCER",
     "KIDNEY": "KIDNEY_CANCER",
+}
+
+TRAIT_DISPLAY_TOKEN_MAP = {
+    "C3_LUNG_NEUROENDO_EXALLC": "Lung Cancer",
+    "C3_PANCREAS_NEUROENDOCRINE_EXALLC": "Pancreas Cancer",
+    "C3_STOMACH_NEUROENDOCRINE_EXALLC": "Stomach Cancer",
+    "C3_SMALL_INTESTINE_NEUROENDOCRINE_EXALLC": "Small Intestine Cancer",
+    "C3_COLORECTAL_NEUROENDO_EXALLC": "Colorectal Cancer",
+    "C3_RECTUM_NEUROENDOCRINE_EXALLC": "Rectum Cancer",
 }
 
 
@@ -62,6 +71,8 @@ def split_trait_dataset_filename(filename: str) -> tuple[str, str]:
 
 def build_trait_dataset_display_name(filename: str) -> str:
     base_name, _ = split_trait_dataset_filename(filename)
+    if base_name in TRAIT_DISPLAY_TOKEN_MAP:
+        return TRAIT_DISPLAY_TOKEN_MAP[base_name]
     if "Mix_cancer" in base_name:
         return "Pan-cancer"
     if "_cancer" in base_name:
@@ -95,6 +106,8 @@ def canonical_dataset_side_label(value: Any) -> str:
     raw_token = str(value or "").strip().upper()
     if not raw_token:
         return ""
+    if raw_token in TRAIT_DISPLAY_TOKEN_MAP or re.match(r"^C3_[A-Z_]+NEUROENDO", raw_token):
+        return canonical_cancer_label(raw_token)
     if "MIX_CANCER" in raw_token or "PAN_CANCER" in raw_token:
         return "PAN_CANCER"
     cancer_match = re.search(r"([A-Z]+(?:_[A-Z]+)*)_CANCER", raw_token)
@@ -166,6 +179,10 @@ def default_organ_for_dataset(filename: str) -> Optional[str]:
         return "stomach"
     if "C3_SMALL_INTESTINE" in upper_name:
         return "small_intestine"
+    # The current single-cell atlas does not include colon/rectum-specific data.
+    # Keep these eQTL datasets selectable for MR, but mark their SC badge as unavailable.
+    if "C3_COLORECTAL" in upper_name or "C3_RECTUM" in upper_name:
+        return None
     if "LUNG_CANCER" in upper_name:
         return "lung"
     if "PANCREAS" in upper_name:
@@ -202,27 +219,33 @@ def resolve_status_source_column(columns: Optional[Iterable[str]] = None) -> Opt
 
 
 class MRCatalog:
-    def __init__(self, results_root: Union[Path, str]):
+    def __init__(self, results_root: Union[Path, str], extra_results_roots: Optional[Sequence[Union[Path, str]]] = None):
         self.results_root = Path(results_root)
+        self.results_roots = [self.results_root]
+        for root in extra_results_roots or []:
+            root_path = Path(root)
+            if root_path not in self.results_roots:
+                self.results_roots.append(root_path)
         self._dataset_cache: OrderedDict[str, pd.DataFrame] = OrderedDict()
         self._dataset_cache_limit = 12
 
     def list_datasets(self) -> List[Dict[str, str]]:
         datasets = []
-        for csv_path in sorted(self.results_root.glob("*.csv")):
-            if csv_path.name.startswith("filter"):
-                continue
-            datasets.append(
-                {
-                    "dataset_id": csv_path.name,
-                    "display_name": build_dataset_display_name(csv_path.name),
-                    "default_organ": default_organ_for_dataset(csv_path.name) or "",
-                }
-            )
+        for root in self.results_roots:
+            for csv_path in sorted(root.glob("*.csv")):
+                if csv_path.name.startswith("filter"):
+                    continue
+                datasets.append(
+                    {
+                        "dataset_id": csv_path.name,
+                        "display_name": build_dataset_display_name(csv_path.name),
+                        "default_organ": default_organ_for_dataset(csv_path.name) or "",
+                    }
+                )
         return datasets
 
     def available_methods(self, source_filename: str = DEFAULT_METHOD_SOURCE) -> List[str]:
-        return discover_methods(self.results_root / source_filename)
+        return discover_methods(self._dataset_file_path(source_filename))
 
     def query_dataset(
         self,
@@ -255,12 +278,19 @@ class MRCatalog:
             cached = self._dataset_cache.pop(normalized)
             self._dataset_cache[normalized] = cached
             return cached
-        dataset_path = self.results_root / normalized
+        dataset_path = self._dataset_file_path(normalized)
         frame = pd.read_csv(dataset_path)
         self._dataset_cache[normalized] = frame
         while len(self._dataset_cache) > self._dataset_cache_limit:
             self._dataset_cache.popitem(last=False)
         return frame
+
+    def _dataset_file_path(self, dataset_id: str) -> Path:
+        for root in self.results_roots:
+            candidate = root / dataset_id
+            if candidate.exists():
+                return candidate
+        return self.results_root / dataset_id
 
     @staticmethod
     def _apply_significance(
@@ -296,30 +326,31 @@ class MRCatalog:
 class TraitMRCatalog(MRCatalog):
     def list_datasets(self) -> List[Dict[str, Any]]:
         dataset_map: Dict[str, Dict[str, Any]] = {}
-        for csv_path in sorted(self.results_root.glob("*.csv")):
-            if csv_path.name.startswith("filter"):
-                continue
-            dataset_id, iv_strength = split_trait_dataset_filename(csv_path.name)
-            entry = dataset_map.setdefault(
-                dataset_id,
-                {
-                    "dataset_id": dataset_id,
-                    "display_name": build_trait_dataset_display_name(csv_path.name),
-                    "default_organ": default_organ_for_dataset(dataset_id) or "",
-                    "iv_strength_options": [],
-                    "dataset_files": {},
-                },
-            )
-            if iv_strength and iv_strength not in entry["iv_strength_options"]:
-                entry["iv_strength_options"].append(iv_strength)
-            entry["dataset_files"][iv_strength] = csv_path.name
+        for root in self.results_roots:
+            for csv_path in sorted(root.glob("*.csv")):
+                if csv_path.name.startswith("filter"):
+                    continue
+                dataset_id, iv_strength = split_trait_dataset_filename(csv_path.name)
+                entry = dataset_map.setdefault(
+                    dataset_id,
+                    {
+                        "dataset_id": dataset_id,
+                        "display_name": build_trait_dataset_display_name(csv_path.name),
+                        "default_organ": default_organ_for_dataset(dataset_id) or "",
+                        "iv_strength_options": [],
+                        "dataset_files": {},
+                    },
+                )
+                if iv_strength and iv_strength not in entry["iv_strength_options"]:
+                    entry["iv_strength_options"].append(iv_strength)
+                entry["dataset_files"][iv_strength] = csv_path.name
         datasets = list(dataset_map.values())
         for dataset in datasets:
-            dataset["iv_strength_options"].sort(key=lambda value: int(value))
+            dataset["iv_strength_options"].sort(key=_trait_iv_sort_key)
         return datasets
 
     def available_methods(self, source_filename: str = DEFAULT_TRAIT_METHOD_SOURCE) -> List[str]:
-        return discover_methods(self.results_root / source_filename)
+        return discover_methods(self._dataset_file_path(source_filename))
 
     def resolve_dataset_filename(self, dataset_id: str, iv_strength: Optional[str]) -> str:
         normalized_dataset_id = (dataset_id or "").strip()
@@ -328,7 +359,7 @@ class TraitMRCatalog(MRCatalog):
             return normalized_dataset_id
         if normalized_dataset_id and normalized_iv:
             candidate = f"{normalized_dataset_id}_{normalized_iv}.csv"
-            if (self.results_root / candidate).exists():
+            if self._dataset_file_path(candidate).exists():
                 return candidate
         raise FileNotFoundError(f"Trait MR dataset not found for dataset_id={dataset_id!r} iv_strength={iv_strength!r}")
 
@@ -356,3 +387,13 @@ class TraitMRCatalog(MRCatalog):
         payload["dataset_id"] = dataset_filename
         payload["iv_strength"] = iv_strength or ""
         return payload
+
+
+def _trait_iv_sort_key(value: str) -> tuple[int, float, str]:
+    text = str(value)
+    if text.startswith("1e-"):
+        return (0, float(text.replace("1e", "1e")), text)
+    try:
+        return (0, float(f"1e{text}"), text)
+    except ValueError:
+        return (1, 0.0, text)

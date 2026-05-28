@@ -42,6 +42,7 @@ const state = {
         celltypes: [],
     },
     geneImageRunId: 0,
+    geneLiteratureRunId: 0,
 };
 
 const api = {
@@ -60,6 +61,9 @@ const api = {
     },
     async getGeneContext(gene, datasetId) {
         return fetchJson(`/api/gene/${encodeURIComponent(gene)}/context?dataset_id=${encodeURIComponent(datasetId)}`);
+    },
+    async getGeneLiterature(gene) {
+        return fetchJson(`/api/gene/${encodeURIComponent(gene)}/literature`);
     },
 };
 
@@ -152,6 +156,7 @@ function bindEvents() {
     document.getElementById("gene-status-reset").addEventListener("click", () => resetGeneFilterGroup("status"));
     document.getElementById("gene-celltype-apply").addEventListener("click", () => applyGeneFilterGroup("celltype"));
     document.getElementById("gene-celltype-reset").addEventListener("click", () => resetGeneFilterGroup("celltype"));
+    document.getElementById("gene-literature-toggle").addEventListener("click", toggleGeneLiteratureResults);
 }
 
 function onDatasetChange() {
@@ -649,6 +654,7 @@ function renderGeneView() {
     state.geneFilterDraft.celltypes = [...state.geneFilters.celltypes];
     renderGeneFilterControls();
     renderGeneMeta();
+    renderGeneLiteratureLoading();
 
     const emptyState = document.getElementById("gene-empty-state");
     if (!state.geneContext.gene_available) {
@@ -663,6 +669,7 @@ function renderGeneView() {
 
     updateGeneFilterSummary();
     updateGeneImages();
+    loadGeneLiterature();
 }
 
 function renderGeneMeta() {
@@ -674,6 +681,123 @@ function renderGeneMeta() {
         `Celltype options: ${state.geneContext.celltype_options.length}`,
     ];
     document.getElementById("gene-meta-pills").innerHTML = pills.map((pill) => `<span class="meta-pill">${escapeHtml(pill)}</span>`).join("");
+}
+
+function renderGeneLiteratureLoading() {
+    const geneName = activeGeneName();
+    const pubmedUrl = buildPubMedSearchUrl(geneName);
+    document.getElementById("gene-literature-name").textContent = geneName;
+    document.getElementById("gene-literature-count").textContent = "Loading";
+    document.getElementById("gene-literature-status").textContent = "Searching literature records...";
+    document.getElementById("gene-literature-results").innerHTML = "";
+    document.getElementById("gene-literature-results").classList.add("hidden");
+    const toggle = document.getElementById("gene-literature-toggle");
+    toggle.disabled = true;
+    toggle.setAttribute("aria-expanded", "false");
+    document.getElementById("gene-literature-toggle-label").textContent = "Show records";
+    const link = document.getElementById("gene-literature-pubmed-link");
+    link.href = pubmedUrl;
+}
+
+async function loadGeneLiterature() {
+    const runId = ++state.geneLiteratureRunId;
+    const gene = activeGeneName();
+    if (!gene) {
+        return;
+    }
+    try {
+        const payload = await api.getGeneLiterature(gene);
+        if (runId !== state.geneLiteratureRunId) {
+            return;
+        }
+        renderGeneLiterature(payload);
+    } catch (error) {
+        if (runId !== state.geneLiteratureRunId) {
+            return;
+        }
+        renderGeneLiterature({
+            gene,
+            count: null,
+            pubmed_url: buildPubMedSearchUrl(gene),
+            query: buildLiteratureQuery(gene),
+            articles: [],
+            error: "Automated lookup could not be completed from this server. Open the search link to review records manually.",
+        });
+    }
+}
+
+function renderGeneLiterature(payload) {
+    const articles = Array.isArray(payload.articles) ? payload.articles : [];
+    const hasLookupError = Boolean(payload.error);
+    const countText = hasLookupError ? "Manual Check" : payload.count === null || payload.count === undefined ? "Pending" : String(payload.count);
+    document.getElementById("gene-literature-name").textContent = payload.gene || activeGeneName();
+    document.getElementById("gene-literature-count").textContent = countText;
+    const link = document.getElementById("gene-literature-pubmed-link");
+    link.href = payload.pubmed_url || buildPubMedSearchUrl(activeGeneName());
+
+    const status = document.getElementById("gene-literature-status");
+    status.classList.toggle("is-warning", hasLookupError);
+    if (hasLookupError) {
+        status.textContent = payload.error;
+    } else if (!payload.count) {
+        status.textContent = "No literature records found for this query.";
+    } else {
+        status.textContent = `${payload.count} literature record${payload.count === 1 ? "" : "s"} found via ${payload.source || "the active source"}.`;
+    }
+
+    const results = document.getElementById("gene-literature-results");
+    results.innerHTML = articles.length ? renderGeneLiteratureArticles(articles) : "";
+    const toggle = document.getElementById("gene-literature-toggle");
+    toggle.disabled = !articles.length;
+    toggle.setAttribute("aria-expanded", "false");
+    results.classList.add("hidden");
+    document.getElementById("gene-literature-toggle-label").textContent = articles.length ? "Show records" : "No records to show";
+}
+
+function renderGeneLiteratureArticles(articles) {
+    return articles
+        .map((article) => {
+            const details = [
+                article.source,
+                article.journal,
+                article.year,
+                article.pmid ? `PMID ${article.pmid}` : "",
+                article.pmcid ? article.pmcid : "",
+                article.doi ? `DOI ${article.doi}` : "",
+                Array.isArray(article.authors) && article.authors.length ? article.authors.join(", ") : "",
+            ].filter(Boolean).join(" · ");
+            return `
+                <article class="gene-literature-item">
+                    <a href="${escapeHtml(article.url || "#")}" target="_blank" rel="noopener">${escapeHtml(article.title || "Untitled literature record")}</a>
+                    <p>${escapeHtml(details)}</p>
+                </article>
+            `;
+        })
+        .join("");
+}
+
+function toggleGeneLiteratureResults() {
+    const results = document.getElementById("gene-literature-results");
+    const toggle = document.getElementById("gene-literature-toggle");
+    if (toggle.disabled) {
+        return;
+    }
+    const isHidden = results.classList.toggle("hidden");
+    toggle.setAttribute("aria-expanded", String(!isHidden));
+    document.getElementById("gene-literature-toggle-label").textContent = isHidden ? "Show records" : "Hide records";
+}
+
+function buildPubMedSearchUrl(gene) {
+    const query = buildLiteratureQuery(gene);
+    return `https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(query)}`;
+}
+
+function buildLiteratureQuery(gene) {
+    return `Neuroendocrine AND ${gene || ""}`.trim();
+}
+
+function activeGeneName() {
+    return state.gene || state.geneContext?.gene || "-";
 }
 
 function buildGeneContextTitle() {
@@ -1210,7 +1334,12 @@ function organGroup(dataset) {
 }
 
 function hasSingleCellData(dataset) {
-    return !!(dataset.default_organ);
+    return !!(dataset.default_organ) && !isKnownSingleCellUnavailableDataset(dataset);
+}
+
+function isKnownSingleCellUnavailableDataset(dataset) {
+    const id = (dataset?.dataset_id || "").toUpperCase();
+    return id.includes("C3_COLORECTAL") || id.includes("C3_RECTUM") || id.includes("COLON") || id.includes("RECTAL") || id.includes("RECTUM");
 }
 
 function compactDatasetLabel(dataset) {

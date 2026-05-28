@@ -8,10 +8,12 @@
 4. 页面风格必须贴近当前项目已经实现的视觉语言，不要做成新的设计体系。
 
 本轮迭代目标：
-针对 “eQTL & SC”子页面做界面整理
+针对 双病MR的子页面
+我现在又做了一批ukb和芬兰基因的两样本孟德尔随机化分析，我希望增加在我双病的页面，数据结果在 /home/charles/MR/MR_analysis/results/finngen_ukb
+具体需要增加的地方包括 1 Available bidirectional MR result sets中增加6个芬兰的数据集，这里每个卡片的内容和之前的类似，名字只有癌种，下面介绍是芬兰数据以及具体的数据集名字，注意相同的器官使用同一种颜色
+  2 在about me中完善信息 针对Mendelian Randomization的，第一个写 类似性状数目？就类比下面的图谱信息写的细胞数目，我这里想写一个匹配的，然后写xxxx个（/home/charles/MR/MR-raw/UKB/data/raw/ukb_neale这里看下多少个，里面有两个文件夹别误以为性状了）ukb+2469个芬兰性状数目？你看下这里多少个，然后写一个匹配的），第二个写xxx个孟德尔随机化分析，第三个写xxx个两样本孟德尔随机化分析
+    2 data sources 这里改成3个，增加UKB的摘要数据说明 6 organs放在最后，整体和下面单细胞内容说明顺序一致一点  不过整体原则是这里字数不能太多看上去过于臃肿
 
-1 我需要把这个网页可视化的项目备份到github上，你先确认下是不是直接备份 /home/charles/MR/visualization 就可以了，github的地址是 https://github.com/FY10086/NEN-MR-db
 
 
-上述所有内容作图都基于我给的R代码，修改也是在R代码上修改
 

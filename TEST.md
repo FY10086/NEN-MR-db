@@ -142,6 +142,17 @@ assert "Natural killer cell" not in payload["celltype_options"]
 assert "CD8 T cell" in payload["celltype_options"]
 print(payload["status_options"])
 print(payload["celltype_options"][:5])
+
+with urllib.request.urlopen(
+    "http://127.0.0.1:18080/api/gene/CLEC4F/literature",
+    timeout=30,
+) as r:
+    literature = json.load(r)
+assert literature["query"] == "Neuroendocrine AND CLEC4F"
+assert literature["source"] in {"Europe PMC", "Crossref", "Manual search"}
+assert "pubmed.ncbi.nlm.nih.gov" in literature["pubmed_url"]
+assert isinstance(literature["articles"], list)
+print(literature["count"], literature["error"])
 PY
 ```
 
@@ -149,6 +160,7 @@ Expected:
 - `default_organ == ALL`
 - `celltype_options` contains `CD8 T cell`
 - `celltype_options` does not contain `Natural killer cell`
+- gene literature response includes the PubMed search URL and either a numeric count or a graceful manual-check message; automatic records are restricted to title/abstract matches for both the selected gene and NEN/neuroendocrine wording
 
 ## 8. Frontend Contract Smoke
 
@@ -251,12 +263,30 @@ Expected:
 - the response resolves the selected dataset family plus the chosen `-6` or `-8` instrument file
 - `direction` is present in the returned rows and the figure/export hrefs include `iv_strength`
 
+For the FinnGen+UKB extension, repeat with:
+
+```json
+{
+  "dataset_id": "C3_LUNG_NEUROENDO_EXALLC",
+  "iv_strength": "1e-06",
+  "significance_mode": "none",
+  "significance_threshold": null,
+  "methods": ["ALL"]
+}
+```
+
+Expected:
+- query succeeds against `/home/charles/MR/MR_analysis/results/finngen_ukb`
+- the response resolves `C3_LUNG_NEUROENDO_EXALLC_1e-06.csv`
+- the dataset remains grouped with the `1e-08` option in the frontend threshold selector
+
 ## 11. Bidirectional MR Frontend Smoke
 
 After opening `/trait-mr` in the browser:
 - confirm the left rail contains only `Search` and `Results`
 - confirm the sidebar includes `MR Dataset`, `Instrument Threshold`, `Significance`, `Threshold`, and `MR Methods`
 - switch `Instrument Threshold` between `10^-6` and `10^-8` and confirm the snapshot panel updates
+- select a FinnGen+UKB cancer card and confirm the threshold selector shows `10^-6` and `10^-8` from `1e-06` / `1e-08`
 - run a query and confirm the results table shows `Direction` and `Outcome` columns instead of the eQTL gene link column
 - confirm the volcano, forest, and heatmap cards load without opening a gene view
 - if one figure takes too long to render with `Rscript`, confirm the page still recovers with a PNG rendered by the PIL fallback instead of leaving the remaining panels permanently loading

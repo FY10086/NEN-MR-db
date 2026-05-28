@@ -7,8 +7,11 @@ from visualization_app.backend.mr_catalog import (
     MRCatalog,
     TraitMRCatalog,
     build_dataset_display_name,
+    build_trait_dataset_display_name,
     canonical_cancer_label,
+    default_organ_for_dataset,
     discover_methods,
+    split_trait_dataset_filename,
 )
 
 
@@ -20,6 +23,10 @@ class MRDisplayNameTests(unittest.TestCase):
     def test_mix_cancer_maps_to_pan_cancer_label(self):
         label = build_dataset_display_name("eQTL_GCST90477252_Mix_cancer.csv")
         self.assertEqual(label, "GWAScatalog-Pan-cancer")
+
+    def test_colorectal_and_rectum_have_no_single_cell_default_organ(self):
+        self.assertIsNone(default_organ_for_dataset("eQTL_C3_COLORECTAL_NEUROENDO_EXALLC.csv"))
+        self.assertIsNone(default_organ_for_dataset("eQTL_C3_RECTUM_NEUROENDOCRINE_EXALLC.csv"))
 
 
 class MRMethodAndFilterTests(unittest.TestCase):
@@ -133,6 +140,53 @@ class TraitMRNormalizationTests(unittest.TestCase):
         self.assertEqual(second["feature"], "ACTINOMYCOSIS")
         self.assertEqual(second["direction"], "ACTINOMYCOSIS -> LUNG_CANCER")
         self.assertEqual(second["nen_role"], "outcome")
+
+    def test_finngen_ukb_files_group_by_scientific_notation_threshold(self):
+        extra_tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(extra_tmpdir.cleanup)
+        extra_root = Path(extra_tmpdir.name)
+        extra_dataset = extra_root / "C3_LUNG_NEUROENDO_EXALLC_1e-06.csv"
+        with extra_dataset.open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(
+                [
+                    "exposure",
+                    "outcome",
+                    "direction",
+                    "method",
+                    "pval",
+                    "fdr",
+                    "or",
+                    "or_lci95",
+                    "or_uci95",
+                    "beta",
+                ]
+            )
+            writer.writerow(["Food weight", "C3_LUNG_NEUROENDO_EXALLC", "Food weight -> C3_LUNG_NEUROENDO_EXALLC", "Wald ratio", 0.2, 0.8, 1.2, 1.0, 1.4, 0.18])
+
+        self.assertEqual(
+            split_trait_dataset_filename(extra_dataset.name),
+            ("C3_LUNG_NEUROENDO_EXALLC", "1e-06"),
+        )
+        self.assertEqual(build_trait_dataset_display_name(extra_dataset.name), "Lung Cancer")
+
+        catalog = TraitMRCatalog(self.root, [extra_root])
+        datasets = {dataset["dataset_id"]: dataset for dataset in catalog.list_datasets()}
+        self.assertIn("C3_LUNG_NEUROENDO_EXALLC", datasets)
+        self.assertEqual(datasets["C3_LUNG_NEUROENDO_EXALLC"]["iv_strength_options"], ["1e-06"])
+
+        result = catalog.query_dataset(
+            "C3_LUNG_NEUROENDO_EXALLC",
+            significance_mode="none",
+            significance_threshold=None,
+            methods=["ALL"],
+            iv_strength="1e-06",
+        )
+        self.assertEqual(result["dataset_id"], "C3_LUNG_NEUROENDO_EXALLC_1e-06.csv")
+        self.assertEqual(result["dataset_family"], "C3_LUNG_NEUROENDO_EXALLC")
+        self.assertEqual(result["rows"][0]["feature"], "FOOD WEIGHT")
+        self.assertEqual(result["rows"][0]["nen_role"], "outcome")
+        self.assertEqual(result["rows"][0]["direction"], "FOOD WEIGHT -> LUNG_CANCER")
 
 
 if __name__ == "__main__":

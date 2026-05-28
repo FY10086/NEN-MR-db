@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>scMR Viewer</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=20260416a">
+    <link rel="stylesheet" href="/static/css/style.css?v=20260509c">
     <script>
         (function () {
             try {
@@ -429,6 +429,32 @@
                     </aside>
                 </div>
 
+                <article class="section-card gene-literature-card" id="gene-literature-card">
+                    <div class="card-head">
+                        <div>
+                            <p class="eyebrow">Gene Summary</p>
+                            <h3>Literature Evidence</h3>
+                        </div>
+                        <a id="gene-literature-pubmed-link" class="inline-link" href="#" target="_blank" rel="noopener">Open Search</a>
+                    </div>
+                    <div class="gene-literature-grid">
+                        <div class="gene-literature-identity">
+                            <span class="metric-label">Selected Gene</span>
+                            <strong id="gene-literature-name">-</strong>
+                        </div>
+                        <button id="gene-literature-toggle" class="gene-literature-count" type="button" aria-expanded="false">
+                            <span class="metric-label">Matched Literature</span>
+                            <strong id="gene-literature-count">Loading</strong>
+                            <span id="gene-literature-toggle-label">Show records</span>
+                        </button>
+                    </div>
+                    <div id="gene-literature-status" class="gene-literature-status" aria-live="polite">Searching literature records...</div>
+                    <div id="gene-literature-results" class="gene-literature-results hidden"></div>
+                    <p class="gene-literature-disclaimer">
+                        This lookup uses "Neuroendocrine" plus the selected gene symbol and may miss relevant articles. Please verify manually before interpretation.
+                    </p>
+                </article>
+
                 <article class="section-card figure-intro-card gene-figure-intro-card">
                     <div class="card-head">
                         <div>
@@ -555,6 +581,6 @@
     </div>
     <script src="/static/js/theme.js?v=20260411b"></script>
     <script src="/static/vendor/gsap.min.js?v=20260410a"></script>
-    <script src="/static/js/app.js?v=20260509a"></script>
+    <script src="/static/js/app.js?v=20260509c"></script>
 </body>
 </html>

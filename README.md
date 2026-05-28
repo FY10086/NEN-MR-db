@@ -18,9 +18,11 @@ MR-guided single-cell evidence viewer for the four-organ atlas. The current impl
 - Frontend animation layer: local `GSAP` vendor asset served from `visualization_app/static/vendor/*`
 - Dataset catalog status chips now use compact `SC Data +` / `SC Data -` labels so the single-cell availability state fits inside eQTL dataset cards
 - Current figure iteration: `eQTL & SC` result cards now keep volcano/forest/heatmap control labels and input fields aligned on one baseline, the volcano card title matches the exported `MR Volcano Plot`, and the heatmap now shows only the three sensitivity metrics with a shared right-side `p<0.05 + 1/0.05` legend
+- Current gene-page iteration: `eQTL & SC` gene evidence now includes a literature lookup card between Context Filters and Figure Panel, using `Neuroendocrine AND {gene}` against Europe PMC first, Crossref second, and a PubMed manual-search fallback; automatic matches require the selected gene plus NEN/neuroendocrine wording in the title or abstract
 - Current milestone: `Bidirectional MR` now ships as an active workspace instead of a placeholder and mirrors the `Search -> Results` flow used by `eQTL & SC`
 - Bidirectional MR figure rendering now applies an `Rscript` timeout and falls back to the PIL renderer so one stalled forest/heatmap subprocess does not block the single-worker service
 - The shared R renderer now writes a temporary `.R` file before execution instead of passing long scripts through `Rscript -e`, restoring the intended R-rendered bidirectional forest/heatmap figures on this environment
+- Bidirectional MR now includes the new FinnGen R12 neuroendocrine endpoints crossed with UKB Neale traits from `/home/charles/MR/MR_analysis/results/finngen_ukb`
 - Deployment milestone: the repo now includes a `systemd` service template plus install script for long-running Linux hosting and temporary public-IP exposure
 - Performance milestone: atlas metadata now warms during startup, gene plot frames are cached per gene, the core single-cell PNG views use the lightweight local renderer instead of `Rscript`, and the gene workspace stages image loading so six large figures do not render at once
 
@@ -53,7 +55,7 @@ MR-guided single-cell evidence viewer for the four-organ atlas. The current impl
   - Excel download
 - Result table is now paginated in the active UI
 - Bidirectional Trait MR workspace now includes:
-  - dataset-family catalog backed by `/home/charles/MR/MR_analysis/results/双病`
+  - dataset-family catalog backed by `/home/charles/MR/MR_analysis/results/双病` plus `/home/charles/MR/MR_analysis/results/finngen_ukb`
   - explicit `10^-6` / `10^-8` instrument threshold selector
   - Search/Results-only workflow without the single-cell gene stage
   - result table keyed by `direction`, `outcome`, and MR robustness metrics
@@ -68,6 +70,7 @@ MR-guided single-cell evidence viewer for the four-organ atlas. The current impl
 
 - MR results root: `/home/charles/MR/MR_analysis/results`
 - Bidirectional Trait MR results root: `/home/charles/MR/MR_analysis/results/双病`
+- Additional Bidirectional Trait MR results root: `/home/charles/MR/MR_analysis/results/finngen_ukb`
 - Atlas h5ad: `/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad`
 - Current obs fields used by MVP:
   - `organ`
@@ -151,6 +154,7 @@ Temporary public access for colleague testing:
 - mouse-responsive background motion and live query/gene summaries are part of the current frontend layer
 - startup curtain, image skeleton loaders, and GSAP-powered view transitions are part of the current UX
 - the gene workspace now loads the six single-cell panels in sequence instead of firing all image renders in parallel, which reduces browser and server spikes on 20 万细胞 views
+- the gene workspace now adds a literature lookup card for the selected gene, with Europe PMC / Crossref records when title or abstract mentions both the selected gene and NEN/neuroendocrine wording, plus a PubMed manual-search link when server-side lookup cannot complete
 - the portal pages and exported MR plots now share one Times-style serif font theme for a more consistent English database presentation without changing font sizes
 - the About page uses the shared editorial card system so it stays visually consistent with the existing homepage
 - the portal module-card hover state now preserves readable text contrast for the `eQTL-MR` and `Bidirectional MR` entries
@@ -163,6 +167,7 @@ Temporary public access for colleague testing:
 - the heatmap figure is now titled `MR Sensitivity Analysis`, removes the subtitle line, keeps only `Heterogeneity`, `MR Egger`, and `MR-PRESSO`, uses a dedicated highlight color for `p < 0.05`, maps `0.05-1` onto one shared red-to-blue continuous scale, and places `p<0.05`, `1`, and `0.05` labels to the right of the legend bar
 - the active font theme is centralized and now defaults to Times-style typography for both the frontend and exported plots
 - the Bidirectional MR dataset catalog groups paired `-6` / `-8` files into one dataset family and lets the user switch instrument threshold from the left query builder without leaving the workspace
+- the Bidirectional MR catalog also groups paired `1e-06` / `1e-08` FinnGen+UKB files into one card per organ-matched cancer type, using the same organ color language as the eQTL catalog
 - the single-cell Organ, Status, and Celltype UMAP views now use `ggsci::scale_color_d3("category20", na.value = "grey80")` for categorical colors
 
 

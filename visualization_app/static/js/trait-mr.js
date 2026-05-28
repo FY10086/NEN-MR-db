@@ -221,6 +221,7 @@ function renderDatasetCatalog() {
     list.innerHTML = state.datasets.map((dataset, index) => {
         const isSelected = dataset.dataset_id === selected;
         const rawLabel = traitRawDatasetLabel(dataset);
+        const rawChipLabel = traitRawChipLabel(dataset);
         return `
             <article class="dataset-card trait-dataset-card ${isSelected ? "active" : ""} organ-${escapeHtml(organGroup(dataset))}" style="--item-index:${index}">
                 <button
@@ -234,12 +235,9 @@ function renderDatasetCatalog() {
                     <div class="dataset-copy">
                         <div class="dataset-name" title="${escapeHtml(datasetBadgeLabel(dataset))}">${escapeHtml(traitCardName(dataset))}</div>
                     </div>
-                    <div class="dataset-meta-row">
-                        <span class="dataset-chip">${escapeHtml(traitDatasetSourceLabel(dataset))}</span>
-                        <span class="dataset-chip">${escapeHtml(traitDatasetTag(dataset))}</span>
-                    </div>
-                    <div class="dataset-footer">
-                        <span class="dataset-sc-badge sc-available trait-direction-badge" title="${escapeHtml(traitSourcePairLabel(dataset))}">MR Data +</span>
+                    <div class="dataset-footer trait-card-footer-actions">
+                        <span class="dataset-chip trait-source-chip" title="${escapeHtml(traitDatasetSourceFullLabel(dataset))}">${escapeHtml(traitDatasetSourceLabel(dataset))}</span>
+                        <span class="dataset-chip trait-raw-chip" title="${escapeHtml(rawLabel)}">${escapeHtml(rawChipLabel)}</span>
                         <span class="meta-chip ${isSelected ? "is-selected" : "is-idle"}">${isSelected ? "✓ Selected" : "Select"}</span>
                     </div>
                 </button>
@@ -761,7 +759,7 @@ function compactTraitDatasetLabel(dataset) {
 function traitDatasetTag(dataset) {
     const datasetId = dataset?.dataset_id || "";
     if (datasetId.startsWith("C3_")) {
-        return "R12 + UKB";
+        return "C3";
     }
     const gcstMatch = datasetId.match(/GCST\d+/i);
     if (gcstMatch) {
@@ -776,17 +774,28 @@ function traitCardName(dataset) {
     if (/Pan-cancer/i.test(name)) {
         return "Pan-cancer";
     }
-    return name
+    const cleaned = name
         .replace(/ African American$/i, "")
-        .replace(/ Cancer$/i, "")
         .replace(/ Neuroendocrine$/i, "")
         .trim() || "Dataset";
+    if (/Cancer$/i.test(cleaned) || cleaned === "Dataset") {
+        return cleaned;
+    }
+    return `${cleaned} Cancer`;
 }
 
 function traitDatasetSourceLabel(dataset) {
     const id = dataset?.dataset_id || "";
     if (id.startsWith("C3_")) {
         return "FinnGen";
+    }
+    return id.startsWith("GCST") ? "GWAS" : "Trait MR";
+}
+
+function traitDatasetSourceFullLabel(dataset) {
+    const id = dataset?.dataset_id || "";
+    if (id.startsWith("C3_")) {
+        return "FinnGen R12";
     }
     return id.startsWith("GCST") ? "GWAS Catalog" : "Trait MR";
 }
@@ -802,10 +811,36 @@ function traitSourcePairLabel(dataset) {
     return "Trait MR";
 }
 
+function traitRouteChipLabel(dataset) {
+    const id = dataset?.dataset_id || "";
+    if (id.startsWith("C3_")) {
+        return "F→U";
+    }
+    if (id.startsWith("GCST")) {
+        return "G→F";
+    }
+    return "+";
+}
+
 function traitRawDatasetLabel(dataset) {
     const id = dataset?.dataset_id || "";
     if (!id) {
         return "Dataset";
+    }
+    const gcstMatch = id.match(/^(GCST\d+)/i);
+    if (gcstMatch) {
+        return gcstMatch[0].toUpperCase();
+    }
+    return id;
+}
+
+function traitRawChipLabel(dataset) {
+    const id = dataset?.dataset_id || "";
+    if (!id) {
+        return "Dataset";
+    }
+    if (id.startsWith("C3_")) {
+        return "C3";
     }
     const gcstMatch = id.match(/^(GCST\d+)/i);
     if (gcstMatch) {
