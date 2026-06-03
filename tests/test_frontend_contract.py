@@ -69,12 +69,15 @@ class FrontendContractTests(unittest.TestCase):
         required_tokens = [
             "NEN-MRdb",
             "About me",
+            "Download",
             "Home",
             "eQTL & SC",
+            "Gene browse",
             "Bidirectional Trait Mendelian Randomization",
             'class="portal-nav"',
             'href="/static/eqtl.html"',
             'href="/static/about.html"',
+            'href="/static/download.html"',
             'href="/static/trait-mr.html"',
         ]
         for token in required_tokens:
@@ -83,12 +86,78 @@ class FrontendContractTests(unittest.TestCase):
         self.assertNotIn("615868 Mendelian randomization analyses", html)
         self.assertNotIn("268880 two-sample Mendelian randomization analyses", html)
 
+    def test_download_page_contains_navigation_and_draft_resources(self):
+        html = Path("visualization_app/static/download.html").read_text()
+        required_tokens = [
+            'class="portal-nav"',
+            'href="/static/eqtl.html"',
+            'href="/static/trait-mr.html"',
+            'href="/static/download.html"',
+            'href="/static/about.html"',
+            'aria-current="page">Download</a>',
+            "NEN-MRdb release hub",
+            "Current release summary",
+            "Recommended downloads",
+            "Final atlas organ composition",
+            "Atlas composition metric",
+            "Choose final atlas format",
+            'data-download-modal-trigger="single-cell-final-qs"',
+            'data-download-modal-trigger="single-cell-final-h5ad"',
+            'data-download-modal hidden',
+            "Final filtered single-cell atlas",
+            "Organ composition is shown before download",
+            "Download final QS",
+            "Download final H5AD",
+            "Pre-filtered single-cell objects and MR result tables remain in the full release catalog below.",
+            "View all release files",
+            'data-atlas-metric-button="cells"',
+            'data-atlas-metric-button="samples"',
+            'data-atlas-organ-list',
+            "Processed neuroendocrine neoplasm single-cell atlas",
+            'Curation status',
+            'Quality-filtered and annotated',
+            'Intermediate atlas before final quality filtering',
+            '1.18GB',
+            "Final filtered object",
+            "Pre-filtered object",
+            "NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.qs",
+            "NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.h5ad",
+            "NEN-MRdb_v1_single_cell_atlas_pre_filtered_282494_cells.qs",
+            "NEN-MRdb_v1_single_cell_atlas_pre_filtered_282494_cells.h5ad",
+            'href="/api/downloads/single-cell-final-qs"',
+            'href="/api/downloads/single-cell-final-h5ad"',
+            'href="/api/downloads/single-cell-prefiltered-qs"',
+            'href="/api/downloads/single-cell-prefiltered-h5ad"',
+            "eQTL MR result tables",
+            "NEN-MRdb_v1_eqtl_mr_result_tables_csv.zip",
+            "NEN-MRdb_v1_eqtl_mr_result_tables.xlsx",
+            'href="/api/downloads/mr-eqtl-csv-bundle"',
+            'href="/api/downloads/mr-eqtl-xlsx"',
+            "10 source CSV files; 615,868 records",
+            "Bidirectional trait MR tables",
+            "NEN-MRdb_v1_bidirectional_trait_mr_result_tables_csv.zip",
+            "NEN-MRdb_v1_bidirectional_trait_mr_result_tables.xlsx",
+            'href="/api/downloads/mr-trait-csv-bundle"',
+            'href="/api/downloads/mr-trait-xlsx"',
+            "20 source CSV files; 268,880 records",
+            "UKB Neale Lab summary statistics",
+            "FinnGen public results download",
+            "FinnGen R12 results browser",
+            "Citation & version",
+            "Checksums pending",
+        ]
+        for token in required_tokens:
+            with self.subTest(token=token):
+                self.assertIn(token, html)
+
     def test_about_page_contains_project_sections(self):
         html = Path("visualization_app/static/about.html").read_text()
         required_tokens = [
             'class="portal-nav"',
             "eQTL & SC",
+            "Gene browse",
             "Bidirectional MR",
+            "Download",
             "Statistics",
             "Mendelian Randomization",
             "6553 GWAS traits",
@@ -100,6 +169,44 @@ class FrontendContractTests(unittest.TestCase):
             "Dr Xiaotian Zhang",
             "Dr Xuedong Wei",
             "News and Update",
+        ]
+        for token in required_tokens:
+            with self.subTest(token=token):
+                self.assertIn(token, html)
+
+    def test_browse_page_uses_main_gene_dataset_multi_select_and_forest(self):
+        html = Path("visualization_app/static/browse.html").read_text()
+        js = Path("visualization_app/static/js/browse.js").read_text()
+        css = Path("visualization_app/static/css/style.css").read_text()
+        required_html = [
+            "Gene browse",
+            'id="gene-input"',
+            'id="dataset-select-all"',
+            'id="dataset-reset"',
+            'id="dataset-catalog-list"',
+            'id="mr-forest-image"',
+            'id="forest-download-pdf"',
+            "Project Forest Plot",
+            "Interpretation figures for the active MR result set",
+            "Each row treats the selected gene expression feature as the exposure",
+            "In the sensitivity heatmap, values below 0.05 now use one highlighted swatch",
+        ]
+        for token in required_html:
+            with self.subTest(token=token):
+                self.assertIn(token, html)
+        self.assertNotIn("All eQTL datasets", html)
+        self.assertNotIn('id="mr-volcano-image"', html)
+        self.assertIn("selectedDatasetIds", js)
+        self.assertIn('params.set("dataset_ids", datasetIds.join(","))', js)
+        self.assertIn("repeat(5, minmax(0, 1fr))", css)
+
+    def test_eqtl_workspace_contains_mr_table_notes(self):
+        html = Path("visualization_app/static/eqtl.html").read_text()
+        required_tokens = [
+            'class="trait-table-notes"',
+            "Each row treats a gene expression feature as the exposure",
+            "Sensitivity analyses follow the number of instruments",
+            "MR-PRESSO global test P values are reported only when nsnp &gt;= 4",
         ]
         for token in required_tokens:
             with self.subTest(token=token):
@@ -127,6 +234,13 @@ class FrontendContractTests(unittest.TestCase):
             'id="dataset-catalog-list"',
             'id="results-table-body"',
             'id="results-pagination"',
+            'class="workspace-hero workspace-hero-tight trait-results-hero"',
+            'class="summary-ribbon trait-summary-ribbon"',
+            'class="section-card table-card trait-results-table-card"',
+            'class="trait-table-notes"',
+            'Current filtered bidirectional records',
+            'Direction depends on available genetic instruments',
+            'Sensitivity analyses follow the number of instruments',
             'id="back-to-search"',
             'id="mr-volcano-image"',
             'id="mr-forest-image"',

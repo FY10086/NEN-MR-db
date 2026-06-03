@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bidirectional MR | NEN-MRdb</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=20260527e">
+    <link rel="stylesheet" href="/static/css/style.css?v=20260528a">
     <script>
         (function () {
             try {
@@ -31,7 +31,9 @@
                 <nav class="portal-nav" aria-label="Primary">
                     <a class="portal-nav-link" href="/static/index.html">Home</a>
                     <a class="portal-nav-link" href="/static/eqtl.html">eQTL & SC</a>
+                    <a class="portal-nav-link" href="/static/browse.html">Gene browse</a>
                     <a class="portal-nav-link is-active" href="/static/trait-mr.html" aria-current="page">Bidirectional MR</a>
+                    <a class="portal-nav-link" href="/static/download.html">Download</a>
                     <a class="portal-nav-link" href="/static/about.html">About me</a>
                 </nav>
                 <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Dark</button>
@@ -150,24 +152,24 @@
             </section>
 
             <section id="results-view" class="view-panel hidden">
-                <header class="workspace-hero workspace-hero-tight">
-                    <div class="hero-copy">
+                <header class="workspace-hero workspace-hero-tight trait-results-hero">
+                    <div class="hero-copy trait-results-hero-copy">
                         <p class="eyebrow">Result Review</p>
                         <h2 id="results-title">
                             <span class="results-title-line">Review the</span>
                             <span class="results-title-line">bidirectional MR table</span>
                             <span class="results-title-line">and figure set.</span>
                         </h2>
-                        <p id="query-summary" class="workspace-copy"></p>
+                        <p id="query-summary" class="workspace-copy trait-query-summary"></p>
                     </div>
-                    <div class="workspace-actions">
+                    <div class="workspace-actions trait-results-actions">
                         <button id="back-to-search" class="ghost-btn" type="button">Back To Search</button>
                         <a id="result-csv-download" class="ghost-btn" href="#" download>Download CSV</a>
                         <a id="result-excel-download" class="ghost-btn" href="#" download>Download Excel</a>
                     </div>
                 </header>
 
-                <section class="summary-ribbon">
+                <section class="summary-ribbon trait-summary-ribbon">
                     <article class="ribbon-card">
                         <span class="metric-label">Rows</span>
                         <strong id="summary-row-count">0</strong>
@@ -187,20 +189,22 @@
                 </section>
 
                 <div class="results-layout">
-                    <section class="section-card table-card">
-                        <div class="card-head">
+                    <section class="section-card table-card trait-results-table-card">
+                        <div class="card-head trait-table-head">
                             <div>
                                 <p class="eyebrow">MR Table</p>
                                 <h3>Current filtered bidirectional records</h3>
                             </div>
                             <span id="page-indicator" class="meta-chip">Page 1 / 1</span>
                         </div>
-                        <p class="workspace-copy table-note">
-                            Direction depends on available genetic instruments. If a neuroendocrine neoplasm endpoint has no SNPs passing the selected instrument threshold, it is retained only as the outcome and exposure-to-NEN records are shown.
-                        </p>
-                        <p class="workspace-copy table-note table-note-secondary">
-                            Sensitivity analyses follow the number of instruments: records with one SNP are not tested, two SNPs report heterogeneity only, three SNPs report heterogeneity and pleiotropy, and four or more SNPs report the full set. Although MR-PRESSO can be computed at nsnp = 3, leave-one-out leaves only two IVs, so outlier detection and the Distortion test are not statistically meaningful; this study reports the MR-PRESSO global test P value only when nsnp >= 4.
-                        </p>
+                        <div class="trait-table-notes" aria-label="MR table interpretation notes">
+                            <article class="trait-table-note-card">
+                                <p>Direction depends on available genetic instruments. If a neuroendocrine neoplasm endpoint has no SNPs passing the selected instrument threshold, it is retained only as the outcome and exposure-to-NEN records are shown.</p>
+                            </article>
+                            <article class="trait-table-note-card">
+                                <p>Sensitivity analyses follow the number of instruments: records with one SNP are not tested, two SNPs report heterogeneity only, three SNPs report heterogeneity and pleiotropy, and four or more SNPs report the full set. Although MR-PRESSO can be computed at nsnp = 3, leave-one-out leaves only two IVs, so outlier detection and the Distortion test are not statistically meaningful; this study reports the MR-PRESSO global test P value only when nsnp >= 4.</p>
+                            </article>
+                        </div>
 
                         <div class="table-wrap">
                             <table id="results-table">
@@ -241,12 +245,14 @@
                             <h3>Interpretation figures for the active bidirectional MR result set</h3>
                         </div>
                     </div>
-                    <p class="workspace-copy figure-intro-copy">
-                        Double-click any figure to enlarge it. Each card provides both PNG and PDF downloads. The forest plot and heatmap share the same default 12-feature view, while the volcano plot can accent selected features from the current result set.
-                    </p>
-                    <p class="workspace-copy figure-intro-copy figure-intro-copy-secondary">
-                        In the sensitivity heatmap, values below <code>0.05</code> use one highlighted swatch and values from <code>0.05</code> to <code>1</code> stay on the shared red-to-blue legend scale.
-                    </p>
+                    <div class="figure-intro-notes" aria-label="Figure interpretation notes">
+                        <article class="figure-intro-note-card">
+                            <p>Double-click any figure to enlarge it. Each card provides both PNG and PDF downloads. The forest plot and heatmap share the same default 12-feature view, while the volcano plot can accent selected features from the current result set.</p>
+                        </article>
+                        <article class="figure-intro-note-card">
+                            <p>In the sensitivity heatmap, values below 0.05 use one highlighted swatch and values from 0.05 to 1 stay on the shared red-to-blue legend scale.</p>
+                        </article>
+                    </div>
                 </article>
 
                 <section class="results-figure-grid">

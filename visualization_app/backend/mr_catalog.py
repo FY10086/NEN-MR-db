@@ -272,6 +272,62 @@ class MRCatalog:
             "default_organ": default_organ_for_dataset(dataset_id),
         }
 
+    def query_gene_across_datasets(
+        self,
+        gene: str,
+        dataset_scope,
+        significance_mode: str,
+        significance_threshold: Optional[float],
+        methods: Iterable[str],
+    ) -> dict:
+        normalized_gene = str(gene or "").strip()
+        if not normalized_gene:
+            return {"gene": "", "dataset_scope": dataset_scope or "all", "row_count": 0, "rows": []}
+
+        datasets = self.list_datasets()
+        dataset_ids = _normalize_dataset_scope(dataset_scope)
+        selected_scope = "all" if not dataset_ids else ",".join(dataset_ids)
+        if not dataset_ids:
+            selected_datasets = datasets
+        else:
+            available = {dataset["dataset_id"]: dataset for dataset in datasets}
+            missing = [dataset_id for dataset_id in dataset_ids if dataset_id not in available]
+            if missing:
+                raise FileNotFoundError(f"MR dataset not found: {', '.join(missing)}")
+            selected_datasets = [available[dataset_id] for dataset_id in dataset_ids]
+
+        rows: list[dict] = []
+        gene_upper = normalized_gene.upper()
+        for dataset in selected_datasets:
+            frame = self._load_dataset(dataset["dataset_id"])
+            if "gene" not in frame.columns:
+                continue
+            gene_frame = frame.loc[frame["gene"].astype(str).str.upper() == gene_upper].copy()
+            if gene_frame.empty:
+                continue
+            gene_frame = self._apply_significance(gene_frame, significance_mode, significance_threshold)
+            gene_frame = self._apply_methods(gene_frame, methods)
+            if gene_frame.empty:
+                continue
+            gene_frame = gene_frame.sort_values(by=["fdr", "pval"], ascending=[True, True], kind="mergesort")
+            dataset_nen_label = canonical_cancer_label(dataset["dataset_id"])
+            for row in gene_frame.to_dict(orient="records"):
+                sanitized = {key: self._sanitize_value(value) for key, value in row.items()}
+                sanitized["dataset_id"] = dataset["dataset_id"]
+                sanitized["dataset_display_name"] = dataset.get("display_name") or build_dataset_display_name(dataset["dataset_id"])
+                sanitized["project"] = _browse_project_label(dataset["dataset_id"], sanitized["dataset_display_name"])
+                sanitized["default_organ"] = dataset.get("default_organ") or default_organ_for_dataset(dataset["dataset_id"]) or ""
+                if "outcome" in sanitized:
+                    sanitized["nen_cancer_type"] = canonical_cancer_label(sanitized.get("outcome")) or dataset_nen_label
+                rows.append(sanitized)
+
+        return {
+            "gene": normalized_gene,
+            "dataset_scope": selected_scope or "all",
+            "row_count": len(rows),
+            "rows": rows,
+        }
+
     def _load_dataset(self, dataset_id: str) -> pd.DataFrame:
         normalized = str(dataset_id).strip()
         if normalized in self._dataset_cache:
@@ -397,3 +453,20 @@ def _trait_iv_sort_key(value: str) -> tuple[int, float, str]:
         return (0, float(f"1e{text}"), text)
     except ValueError:
         return (1, 0.0, text)
+
+
+def _browse_project_label(dataset_id: str, display_name: str) -> str:
+    label = (display_name or dataset_id or "").replace("GWAScatalog-", "").replace("finngen-", "FinnGen ")
+    label = label.replace("_", " ").replace(".csv", "")
+    return re.sub(r"\s+", " ", label).strip()
+
+
+def _normalize_dataset_scope(dataset_scope) -> list[str]:
+    if dataset_scope is None:
+        return []
+    if isinstance(dataset_scope, str):
+        text = dataset_scope.strip()
+        if not text or text.lower() == "all":
+            return []
+        return [part.strip() for part in text.split(",") if part.strip()]
+    return [str(item).strip() for item in dataset_scope if str(item).strip()]

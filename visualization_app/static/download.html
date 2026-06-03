@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Download | NEN-MRdb</title>
+    <link rel="stylesheet" href="/static/css/style.css?v=20260602f">
+    <script>
+        (function () {
+            try {
+                const storedTheme = localStorage.getItem("nen-theme");
+                document.documentElement.dataset.theme = storedTheme === "dark" ? "dark" : "light";
+            } catch (error) {
+                document.documentElement.dataset.theme = "light";
+            }
+        }());
+    </script>
+</head>
+<body class="portal-page download-page">
+    <div class="ambient-shell" aria-hidden="true">
+        <div class="ambient ambient-a"></div>
+        <div class="ambient ambient-b"></div>
+        <div class="ambient ambient-c"></div>
+        <div class="grain-layer"></div>
+    </div>
+
+    <header class="portal-site-header">
+        <div class="portal-site-header-inner">
+            <a class="portal-brand" href="/static/index.html">NEN-MRdb</a>
+            <div class="portal-header-actions">
+                <nav class="portal-nav" aria-label="Primary">
+                    <a class="portal-nav-link" href="/static/index.html">Home</a>
+                    <a class="portal-nav-link" href="/static/eqtl.html">eQTL & SC</a>
+                    <a class="portal-nav-link" href="/static/browse.html">Gene browse</a>
+                    <a class="portal-nav-link" href="/static/trait-mr.html">Bidirectional MR</a>
+                    <a class="portal-nav-link is-active" href="/static/download.html" aria-current="page">Download</a>
+                    <a class="portal-nav-link" href="/static/about.html">About me</a>
+                </nav>
+                <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Dark</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="portal-shell download-shell download-hub-shell">
+        <section id="overview" class="section-card download-release-hero">
+            <div class="download-release-copy">
+                <p class="eyebrow">Database Downloads</p>
+                <h1>NEN-MRdb release hub</h1>
+                <p class="workspace-copy">
+                    A draft resource catalog for downloading NEN-MRdb single-cell objects, Mendelian randomization result tables, and traceable links to the original UKB and FinnGen source portals.
+                </p>
+            </div>
+            <div class="download-release-panel" aria-label="Current release summary">
+                <span class="download-status-pill">Draft release</span>
+                <strong>NEN-MRdb v1.0</strong>
+                <p>Primary single-cell object URLs and file sizes are connected. Checksums, release date, and citation text are pending.</p>
+            </div>
+            <div class="download-release-metrics" aria-label="Download resource summary">
+                <article>
+                    <span>Final atlas</span>
+                    <strong>170k</strong>
+                    <small>filtered cells</small>
+                </article>
+                <article>
+                    <span>Pre-filtered atlas</span>
+                    <strong>282,494</strong>
+                    <small>cells</small>
+                </article>
+                <article>
+                    <span>Object formats</span>
+                    <strong>QS / H5AD</strong>
+                    <small>R and Python users</small>
+                </article>
+                <article>
+                    <span>MR modules</span>
+                    <strong>2</strong>
+                    <small>eQTL and bidirectional</small>
+                </article>
+            </div>
+        </section>
+
+        <div class="download-hub-layout">
+            <aside class="download-local-nav section-card" aria-label="Download sections">
+                <p class="eyebrow">Contents</p>
+                <nav>
+                    <a href="#overview">Overview</a>
+                    <a href="#recommended">Recommended downloads</a>
+                    <a href="#single-cell">Single-cell objects</a>
+                    <a href="#mr-results">MR result tables</a>
+                    <a href="#source-data">Source data links</a>
+                    <a href="#citation-version">Citation & version</a>
+                </nav>
+            </aside>
+
+            <div class="download-hub-main">
+                <section id="recommended" class="section-card download-section download-recommended-section">
+                    <div class="about-accent-line" aria-hidden="true"></div>
+                    <div class="download-section-head">
+                        <p class="eyebrow">Recommended downloads</p>
+                        <h2>Start with the analysis-ready resources</h2>
+                        <p class="workspace-copy">
+                            These are the primary files expected to support reuse of the NEN-MRdb website data. Single-cell objects are connected below in QS and H5AD formats.
+                        </p>
+                    </div>
+                    <div class="atlas-composition-card" data-metric="cells">
+                        <div class="atlas-visual-panel" aria-label="Final atlas organ composition">
+                            <div class="atlas-orbit-ring atlas-orbit-ring-outer" aria-hidden="true"></div>
+                            <div class="atlas-orbit-ring atlas-orbit-ring-inner" aria-hidden="true"></div>
+                            <div class="atlas-donut-wrap">
+                                <svg class="atlas-donut" width="360" height="360" viewBox="0 0 360 360" role="img" aria-labelledby="atlas-donut-title atlas-donut-desc">
+                                    <title id="atlas-donut-title">Final atlas organ composition</title>
+                                    <desc id="atlas-donut-desc">Donut chart showing final atlas composition by organ. Use the toggle to switch between cell abundance and sample coverage.</desc>
+                                    <circle class="atlas-donut-track" cx="180" cy="180" r="116"></circle>
+                                    <circle class="atlas-arc atlas-arc-lung" pathLength="100" data-organ="lung" cx="180" cy="180" r="116"></circle>
+                                    <circle class="atlas-arc atlas-arc-pancreas" pathLength="100" data-organ="pancreas" cx="180" cy="180" r="116"></circle>
+                                    <circle class="atlas-arc atlas-arc-small-intestine" pathLength="100" data-organ="small_intestine" cx="180" cy="180" r="116"></circle>
+                                    <circle class="atlas-arc atlas-arc-stomach" pathLength="100" data-organ="stomach" cx="180" cy="180" r="116"></circle>
+                                </svg>
+                                <div class="atlas-center-label" aria-live="polite">
+                                    <strong data-atlas-total>171k</strong>
+                                    <span data-atlas-total-label>cells · final atlas</span>
+                                </div>
+                            </div>
+                            <span class="atlas-sample-bead atlas-sample-bead-large atlas-organ-lung" style="left: 17%; top: 24%;"></span>
+                            <span class="atlas-sample-bead atlas-sample-bead-medium atlas-organ-lung" style="left: 28%; bottom: 17%; animation-delay: .35s;"></span>
+                            <span class="atlas-sample-bead atlas-sample-bead-small atlas-organ-lung" style="right: 24%; top: 16%; animation-delay: .85s;"></span>
+                            <span class="atlas-sample-bead atlas-sample-bead-large atlas-organ-pancreas" style="right: 15%; top: 40%; animation-delay: .55s;"></span>
+                            <span class="atlas-sample-bead atlas-sample-bead-medium atlas-organ-pancreas" style="right: 32%; bottom: 18%; animation-delay: 1.05s;"></span>
+                            <span class="atlas-sample-bead atlas-sample-bead-medium atlas-organ-small-intestine" style="left: 49%; bottom: 8%; animation-delay: .65s;"></span>
+                            <span class="atlas-sample-bead atlas-sample-bead-small atlas-organ-small-intestine" style="left: 12%; top: 56%; animation-delay: 1.25s;"></span>
+                            <span class="atlas-sample-bead atlas-sample-bead-small atlas-organ-stomach" style="right: 12%; bottom: 34%; animation-delay: 1.55s;"></span>
+                        </div>
+                        <div class="atlas-summary-panel">
+                            <div class="atlas-summary-topline">
+                                <div class="atlas-metric-toggle" role="group" aria-label="Atlas composition metric">
+                                    <button type="button" class="active" data-atlas-metric-button="cells" aria-pressed="true">Cells</button>
+                                    <button type="button" data-atlas-metric-button="samples" aria-pressed="false">Samples</button>
+                                </div>
+                            </div>
+                            <h3>Final filtered single-cell atlas</h3>
+                            <p class="workspace-copy">Organ composition is shown before download. Donut arcs follow the selected metric; exact cell and sample counts remain visible for each organ.</p>
+                            <div class="atlas-organ-list" data-atlas-organ-list></div>
+                            <div class="atlas-quick-downloads" aria-label="Recommended final atlas downloads">
+                                <button type="button" class="ghost-btn download-dialog-trigger" data-download-modal-trigger="single-cell-final-qs">Download final QS</button>
+                                <button type="button" class="ghost-btn download-dialog-trigger" data-download-modal-trigger="single-cell-final-h5ad">Download final H5AD</button>
+                            </div>
+                            <p class="atlas-release-note">Pre-filtered single-cell objects and MR result tables remain in the full release catalog below.</p>
+                            <a class="inline-link atlas-full-catalog-link" href="#single-cell">View all release files ↓</a>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="single-cell" class="section-card download-section">
+                    <div class="about-accent-line" aria-hidden="true"></div>
+                    <div class="download-section-head">
+                        <p class="eyebrow">Single-cell objects</p>
+                        <h2>Processed neuroendocrine neoplasm single-cell atlas</h2>
+                        <p class="workspace-copy">
+                            The atlas is released in two curation states and two analysis formats. H5AD files were generated through the project Seurat-to-H5AD utility for Python users, while QS files support R/Seurat reuse.
+                        </p>
+                    </div>
+                    <div class="download-table-wrap">
+                        <table class="download-resource-table">
+                            <thead>
+                                <tr>
+                                    <th>Resource</th>
+                                    <th>Cells</th>
+                                    <th>Curation status</th>
+                                    <th>Format</th>
+                                    <th>Size</th>
+                                    <th>Version</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><strong>Final filtered object</strong><small>Final atlas · QS format</small></td>
+                                    <td>171,430</td>
+                                    <td>Quality-filtered and annotated</td>
+                                    <td><span class="download-format-badge">QS</span></td>
+                                    <td>1.18GB</td>
+                                    <td>v1.0</td>
+                                    <td><a class="ghost-btn" href="/api/downloads/single-cell-final-qs" download="NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.qs">Download</a></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Final filtered object</strong><small>Final atlas · H5AD format</small></td>
+                                    <td>171,430</td>
+                                    <td>Quality-filtered and annotated</td>
+                                    <td><span class="download-format-badge">H5AD</span></td>
+                                    <td>0.99GB</td>
+                                    <td>v1.0</td>
+                                    <td><a class="ghost-btn" href="/api/downloads/single-cell-final-h5ad" download="NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.h5ad">Download</a></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Pre-filtered object</strong><small>Pre-filtered atlas · QS format</small></td>
+                                    <td>282,494</td>
+                                    <td>Intermediate atlas before final quality filtering</td>
+                                    <td><span class="download-format-badge">QS</span></td>
+                                    <td>1.73GB</td>
+                                    <td>v1.0</td>
+                                    <td><a class="ghost-btn" href="/api/downloads/single-cell-prefiltered-qs" download="NEN-MRdb_v1_single_cell_atlas_pre_filtered_282494_cells.qs">Download</a></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Pre-filtered object</strong><small>Pre-filtered atlas · H5AD format</small></td>
+                                    <td>282,494</td>
+                                    <td>Intermediate atlas before final quality filtering</td>
+                                    <td><span class="download-format-badge">H5AD</span></td>
+                                    <td>1.52GB</td>
+                                    <td>v1.0</td>
+                                    <td><a class="ghost-btn" href="/api/downloads/single-cell-prefiltered-h5ad" download="NEN-MRdb_v1_single_cell_atlas_pre_filtered_282494_cells.h5ad">Download</a></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section id="mr-results" class="section-card download-section">
+                    <div class="about-accent-line" aria-hidden="true"></div>
+                    <div class="download-section-head">
+                        <p class="eyebrow">Mendelian randomization results</p>
+                        <h2>Website result tables</h2>
+                        <p class="workspace-copy">
+                            These downloadable tables correspond to the MR data displayed in the eQTL & SC and Bidirectional MR modules.
+                        </p>
+                    </div>
+                    <div class="download-table-wrap">
+                        <table class="download-resource-table">
+                            <thead>
+                                <tr>
+                                    <th>Resource</th>
+                                    <th>Module</th>
+                                    <th>Description</th>
+                                    <th>Format</th>
+                                    <th>Size</th>
+                                    <th>Version</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><strong>eQTL MR result tables</strong><small>10 source CSV files; 615,868 records</small></td>
+                                    <td>eQTL & SC</td>
+                                    <td>eQTL-informed MR result tables used by the gene-first workspace.</td>
+                                    <td><span class="download-format-badge">CSV bundle</span> <span class="download-format-badge">XLSX workbook</span></td>
+                                    <td>40.88 MiB / 81.27 MiB</td>
+                                    <td>v1.0</td>
+                                    <td>
+                                        <div class="download-pair">
+                                            <a class="ghost-btn" href="/api/downloads/mr-eqtl-csv-bundle" download="NEN-MRdb_v1_eqtl_mr_result_tables_csv.zip">CSV bundle</a>
+                                            <a class="ghost-btn" href="/api/downloads/mr-eqtl-xlsx" download="NEN-MRdb_v1_eqtl_mr_result_tables.xlsx">XLSX</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Bidirectional trait MR tables</strong><small>20 source CSV files; 268,880 records</small></td>
+                                    <td>Bidirectional MR</td>
+                                    <td>Full bidirectional MR result tables for phenotype-oriented datasets.</td>
+                                    <td><span class="download-format-badge">CSV bundle</span> <span class="download-format-badge">XLSX workbook</span></td>
+                                    <td>18.74 MiB / 35.93 MiB</td>
+                                    <td>v1.0</td>
+                                    <td>
+                                        <div class="download-pair">
+                                            <a class="ghost-btn" href="/api/downloads/mr-trait-csv-bundle" download="NEN-MRdb_v1_bidirectional_trait_mr_result_tables_csv.zip">CSV bundle</a>
+                                            <a class="ghost-btn" href="/api/downloads/mr-trait-xlsx" download="NEN-MRdb_v1_bidirectional_trait_mr_result_tables.xlsx">XLSX</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section id="source-data" class="section-card download-section">
+                    <div class="about-accent-line" aria-hidden="true"></div>
+                    <div class="download-section-head">
+                        <p class="eyebrow">External source data</p>
+                        <h2>Original UKB and FinnGen resources</h2>
+                        <p class="workspace-copy">
+                            NEN-MRdb-derived results are provided above. Original external summary statistics should be obtained from the official source portals listed here.
+                        </p>
+                    </div>
+                    <div class="download-source-grid">
+                        <a class="download-source-card" href="https://www.nealelab.is/uk-biobank" target="_blank" rel="noopener noreferrer">
+                            <span class="download-source-label">UKB source</span>
+                            <strong>UKB Neale Lab summary statistics</strong>
+                            <p>Original UK Biobank GWAS summary statistics resource used for source trait access.</p>
+                            <em>Open source site</em>
+                        </a>
+                        <a class="download-source-card" href="https://www.finngen.fi/en/access_results" target="_blank" rel="noopener noreferrer">
+                            <span class="download-source-label">FinnGen source</span>
+                            <strong>FinnGen public results download</strong>
+                            <p>Official FinnGen access page for public GWAS summary statistics.</p>
+                            <em>Open source site</em>
+                        </a>
+                        <a class="download-source-card" href="https://r12.finngen.fi/" target="_blank" rel="noopener noreferrer">
+                            <span class="download-source-label">FinnGen R12</span>
+                            <strong>FinnGen R12 results browser</strong>
+                            <p>Results browser for trait lookup and source-data verification.</p>
+                            <em>Open browser</em>
+                        </a>
+                    </div>
+                </section>
+
+                <section id="citation-version" class="section-card download-section download-citation-section">
+                    <div class="about-accent-line" aria-hidden="true"></div>
+                    <div class="download-section-head">
+                        <p class="eyebrow">Citation & version</p>
+                        <h2>Release metadata to add before publication</h2>
+                    </div>
+                    <div class="download-version-grid">
+                        <article>
+                            <span>Release</span>
+                            <strong>NEN-MRdb v1.0</strong>
+                            <p>Current draft release label. Replace with final version and release date.</p>
+                        </article>
+                        <article>
+                            <span>Citation</span>
+                            <strong>Pending</strong>
+                            <p>Add recommended citation text, DOI, and publication link after manuscript finalization.</p>
+                        </article>
+                        <article>
+                            <span>Integrity</span>
+                            <strong>Checksums pending</strong>
+                            <p>Add MD5 or SHA256 checksums and a downloadable manifest for all hosted files.</p>
+                        </article>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <div class="download-modal-backdrop" data-download-modal hidden>
+        <div class="download-modal" role="dialog" aria-modal="true" aria-labelledby="download-modal-title" aria-describedby="download-modal-desc" tabindex="-1">
+            <button type="button" class="download-modal-close" data-download-modal-close aria-label="Cancel download">×</button>
+            <p class="download-modal-kicker">Confirm download</p>
+            <h2 id="download-modal-title">Choose final atlas format</h2>
+            <p id="download-modal-desc">Select the format you want to download. Click outside this dialog, press Escape, or use Cancel to close without starting a download.</p>
+            <div class="download-modal-options" aria-label="Final atlas download options">
+                <a class="download-modal-option" data-download-modal-option="single-cell-final-qs" href="/api/downloads/single-cell-final-qs" download="NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.qs">
+                    <strong>Final atlas · QS format</strong>
+                    <span>Recommended for R/Seurat reuse.</span>
+                    <em>Download final QS</em>
+                </a>
+                <a class="download-modal-option" data-download-modal-option="single-cell-final-h5ad" href="/api/downloads/single-cell-final-h5ad" download="NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.h5ad">
+                    <strong>Final atlas · H5AD format</strong>
+                    <span>Recommended for Python/AnnData reuse.</span>
+                    <em>Download final H5AD</em>
+                </a>
+            </div>
+            <div class="download-modal-actions">
+                <button type="button" class="ghost-btn" data-download-modal-close>Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/theme.js?v=20260411b"></script>
+    <script src="/static/js/download.js?v=20260602c"></script>
+</body>
+</html>

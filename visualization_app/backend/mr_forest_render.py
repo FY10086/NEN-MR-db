@@ -31,6 +31,7 @@ FOREST_ROW_LOWER_FILL = "#dbe9e1"
 FOREST_ROW_HIGHER_FILL = "#efe2cf"
 FOREST_LABEL_EXPOSURE_COLOR = "#b04d2e"
 FOREST_LABEL_OUTCOME_COLOR = "#285f89"
+FOREST_DEFAULT_OR_MAX = 10.0
 
 
 def select_forest_rows(
@@ -51,6 +52,11 @@ def select_forest_rows(
         selected = selected.loc[selected["_gene_label"].str.upper().isin(normalized_genes)].copy()
     else:
         selected = selected.loc[selected["_pval"] < 0.05].copy()
+        selected = selected.loc[
+            (selected["_or"] <= FOREST_DEFAULT_OR_MAX)
+            & (selected["_or_lci95"] <= FOREST_DEFAULT_OR_MAX)
+            & (selected["_or_uci95"] <= FOREST_DEFAULT_OR_MAX)
+        ].copy()
     if selected.empty:
         return selected
     selected = rank_gene_rows(selected, limit=None if normalized_genes else limit)
@@ -204,9 +210,9 @@ def _render_mr_forest_png_with_pil(selected: pd.DataFrame, width: int, height: i
     _draw_forest_ticks(draw, plot_left, plot_right, bottom + 10, axis_min, axis_max)
     for idx, (_, row) in enumerate(selected.reset_index(drop=True).iterrows()):
         y = top + idx * row_height
-        point_x = _map_linear(float(row["_or"]), axis_min, axis_max, plot_left, plot_right)
-        low_x = _map_linear(float(row["_or_lci95"]), axis_min, axis_max, plot_left, plot_right)
-        high_x = _map_linear(float(row["_or_uci95"]), axis_min, axis_max, plot_left, plot_right)
+        point_x = _map_forest_x(float(row["_or"]), axis_min, axis_max, plot_left, plot_right)
+        low_x = _map_forest_x(float(row["_or_lci95"]), axis_min, axis_max, plot_left, plot_right)
+        high_x = _map_forest_x(float(row["_or_uci95"]), axis_min, axis_max, plot_left, plot_right)
         fill_color = row.get("_forest_row_fill", "#f2f4f7")
         point_color = _forest_point_color(row)
         draw.rounded_rectangle((26, y - row_height // 2 + 2, width - 24, y + row_height // 2 - 2), radius=16, fill=fill_color)
@@ -242,9 +248,9 @@ def _render_trait_mr_forest_png_with_pil(selected: pd.DataFrame, width: int, hei
     label_colors = selected["_forest_label_color"].tolist()
     for idx, (_, row) in enumerate(selected.reset_index(drop=True).iterrows()):
         y = top + idx * row_height
-        point_x = _map_linear(float(row["_or"]), axis_min, axis_max, plot_left, plot_right)
-        low_x = _map_linear(float(row["_or_lci95"]), axis_min, axis_max, plot_left, plot_right)
-        high_x = _map_linear(float(row["_or_uci95"]), axis_min, axis_max, plot_left, plot_right)
+        point_x = _map_forest_x(float(row["_or"]), axis_min, axis_max, plot_left, plot_right)
+        low_x = _map_forest_x(float(row["_or_lci95"]), axis_min, axis_max, plot_left, plot_right)
+        high_x = _map_forest_x(float(row["_or_uci95"]), axis_min, axis_max, plot_left, plot_right)
         fill_color = row.get("_forest_row_fill", "#f2f4f7")
         point_color = _forest_point_color(row)
         label_color = label_colors[idx] if idx < len(label_colors) else "#364152"
@@ -308,7 +314,7 @@ def _render_trait_mr_forest_with_r(
         axis_min_raw <- min(forest_data$or_lci95, na.rm = TRUE)
         axis_max_raw <- max(forest_data$or_uci95, na.rm = TRUE)
 
-        display_max <- ceiling(max(axis_max_raw, 1.5))
+        display_max <- min(10, ceiling(max(axis_max_raw, 1.5)))
         display_min <- min(axis_min_raw, 0)
 
         mid1 <- round((1 + (display_max - 1) / 3) * 2) / 2
@@ -445,7 +451,7 @@ def _render_mr_forest_with_r(
 
         axis_min_raw <- min(forest_data$or_lci95, na.rm = TRUE)
         axis_max_raw <- max(forest_data$or_uci95, na.rm = TRUE)
-        display_max <- ceiling(max(axis_max_raw, 1.5))
+        display_max <- min(10, ceiling(max(axis_max_raw, 1.5)))
         display_min <- min(axis_min_raw, 0)
         mid1 <- round((1 + (display_max - 1) / 3) * 2) / 2
         mid2 <- round((1 + 2 * (display_max - 1) / 3) * 2) / 2
@@ -500,8 +506,15 @@ def _resolve_forest_axis(selected: pd.DataFrame) -> tuple[float, float]:
     span = max(x_max - x_min, 0.25)
     padding = span * 0.08
     axis_min = max(0.01, x_min - padding)
-    axis_max = x_max + padding
+    axis_max = min(FOREST_DEFAULT_OR_MAX, x_max + padding)
+    if axis_min >= axis_max:
+        axis_min = max(0.01, axis_max - 0.25)
     return axis_min, axis_max
+
+
+def _map_forest_x(value: float, axis_min: float, axis_max: float, plot_left: int, plot_right: int) -> float:
+    clipped = min(max(value, axis_min), axis_max)
+    return _map_linear(clipped, axis_min, axis_max, plot_left, plot_right)
 
 
 def _forest_fdr_group(row: pd.Series) -> str:

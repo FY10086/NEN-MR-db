@@ -9,6 +9,7 @@ import pandas as pd
 from PIL import Image
 
 from visualization_app.backend import render_core
+from visualization_app.backend.mr_forest_render import FOREST_DEFAULT_OR_MAX, _resolve_forest_axis
 from visualization_app.backend.mr_render import (
     _forest_point_color,
     _heatmap_cell_style,
@@ -95,6 +96,32 @@ class SimpleRenderTests(unittest.TestCase):
         self.assertEqual(_forest_point_color(rows["SIGLOW"]), "#c23b3b")
         self.assertEqual(_forest_point_color(rows["NSLOW"]), "#9aa0a6")
         self.assertNotEqual(_forest_point_color(rows["SIGLOW"]), _forest_point_color(rows["NSLOW"]))
+
+    def test_default_forest_rows_exclude_wide_ci_records(self):
+        frame = pd.DataFrame(
+            [
+                {"gene": "TIGHT", "pval": 0.001, "fdr": 0.01, "or": 1.2, "or_lci95": 0.8, "or_uci95": 2.4},
+                {"gene": "WIDE", "pval": 0.002, "fdr": 0.02, "or": 1.4, "or_lci95": 0.7, "or_uci95": FOREST_DEFAULT_OR_MAX + 0.1},
+            ]
+        )
+
+        default_selected = select_forest_rows(frame)
+        custom_selected = select_forest_rows(frame, genes=["TIGHT", "WIDE"])
+
+        self.assertEqual(default_selected["gene"].tolist(), ["TIGHT"])
+        self.assertEqual(custom_selected["gene"].tolist(), ["TIGHT", "WIDE"])
+
+    def test_forest_axis_caps_default_or_range(self):
+        frame = pd.DataFrame(
+            [
+                {"gene": "WIDE", "pval": 0.001, "fdr": 0.01, "or": 1.4, "or_lci95": 0.7, "or_uci95": 120.0},
+            ]
+        )
+        selected = select_forest_rows(frame, genes=["WIDE"])
+
+        _axis_min, axis_max = _resolve_forest_axis(selected)
+
+        self.assertEqual(axis_max, FOREST_DEFAULT_OR_MAX)
 
     def test_heatmap_cell_style_keeps_mr_threshold_failures_grey(self):
         self.assertEqual(_heatmap_cell_style("pval", 0.20)[0], "#a8adb3")

@@ -1,5 +1,6 @@
 const PAGE_SIZE = 12;
 const FOREST_DEFAULT_LIMIT = 12;
+const FOREST_DEFAULT_OR_MAX = 10;
 const VOLCANO_PLOT_WIDTH = 2600;
 const VOLCANO_PLOT_HEIGHT = 1900;
 const FOREST_PLOT_WIDTH = 2200;
@@ -421,7 +422,8 @@ function getDefaultForestGenes() {
             continue;
         }
         const pval = parseNumeric(row.pval);
-        if (pval === null || pval >= 0.05 || !resolveForestInterval(row)) {
+        const interval = resolveForestInterval(row);
+        if (pval === null || pval >= 0.05 || !interval || !isDefaultForestInterval(interval)) {
             continue;
         }
         const normalized = feature.toUpperCase();
@@ -945,6 +947,12 @@ function resolveForestInterval(row) {
         return null;
     }
     return {left, center, right};
+}
+
+function isDefaultForestInterval(interval) {
+    return interval.left <= FOREST_DEFAULT_OR_MAX
+        && interval.center <= FOREST_DEFAULT_OR_MAX
+        && interval.right <= FOREST_DEFAULT_OR_MAX;
 }
 
 function formatNumber(value) {

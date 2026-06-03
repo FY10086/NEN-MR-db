@@ -173,6 +173,20 @@ class APISmokeTests(unittest.TestCase):
         os.environ.pop("SCMR_TRAIT_RESULTS_ROOT", None)
         os.environ.pop("SCMR_H5AD_PATH", None)
 
+    def test_download_resource_uses_whitelist_and_attachment_filename(self):
+        download_file = self.root / "download-fixture.qs"
+        download_file.write_bytes(b"fixture-download")
+        self.api.DOWNLOAD_RESOURCES["single-cell-final-qs"] = download_file
+        self.api.DOWNLOAD_FILENAMES["single-cell-final-qs"] = "fixture-atlas.qs"
+
+        response = self.client.get("/api/downloads/single-cell-final-qs")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"fixture-download")
+        self.assertIn("fixture-atlas.qs", response.headers["content-disposition"])
+
+        missing = self.client.get("/api/downloads/not-in-whitelist")
+        self.assertEqual(missing.status_code, 404)
+
     def test_mr_query_and_methods(self):
         methods = self.client.get("/api/mr/methods")
         self.assertEqual(methods.status_code, 200)

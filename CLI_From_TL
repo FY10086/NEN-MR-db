@@ -3,17 +3,13 @@
 
 全局要求：
 1. 页面文案保持英文。
-2. 全站字体保持 Times 风格。
-3. 每次完成一轮迭代后，我希望直接刷新 `http://127.0.0.1:8080` 就能看到最新效果，不需要额外操作。
+2. 使用frontend-design skill 进行前端的开发。
+3. 每次完成一轮迭代后，我希望直接刷新 `http://127.0.0.1:18080` 就能看到最新效果，不需要额外操作。
 4. 页面风格必须贴近当前项目已经实现的视觉语言，不要做成新的设计体系。
 
 本轮迭代目标：
-针对 双病MR的子页面
-我现在又做了一批ukb和芬兰基因的两样本孟德尔随机化分析，我希望增加在我双病的页面，数据结果在 /home/charles/MR/MR_analysis/results/finngen_ukb
-具体需要增加的地方包括 1 Available bidirectional MR result sets中增加6个芬兰的数据集，这里每个卡片的内容和之前的类似，名字只有癌种，下面介绍是芬兰数据以及具体的数据集名字，注意相同的器官使用同一种颜色
-  2 在about me中完善信息 针对Mendelian Randomization的，第一个写 类似性状数目？就类比下面的图谱信息写的细胞数目，我这里想写一个匹配的，然后写xxxx个（/home/charles/MR/MR-raw/UKB/data/raw/ukb_neale这里看下多少个，里面有两个文件夹别误以为性状了）ukb+2469个芬兰性状数目？你看下这里多少个，然后写一个匹配的），第二个写xxx个孟德尔随机化分析，第三个写xxx个两样本孟德尔随机化分析
-    2 data sources 这里改成3个，增加UKB的摘要数据说明 6 organs放在最后，整体和下面单细胞内容说明顺序一致一点  不过整体原则是这里字数不能太多看上去过于臃肿
-
-
+修改Browse页面 
+1 在run之后的结果页面，也就是Browse Results的界面，我希望基因选择和数据集选择和刚进入browse界面是一样的，都展示在主页面进行调整而不是侧边栏
+2 我在这里和eQTL & SC的地方加载的数据应该是/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad这个，然后右下角的第六张图用的应该是 status列，里面结果是肿瘤和非肿瘤的二分类，这里为什么是多分类看上去用了group
 
 
