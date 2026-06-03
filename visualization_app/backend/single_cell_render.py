@@ -189,6 +189,9 @@ def render_single_cell_density_figure(
         fmt <- args[[5]]
 
         suppressPackageStartupMessages(library(ggplot2))
+        suppressPackageStartupMessages(library(Matrix))
+        suppressPackageStartupMessages(library(Seurat))
+        suppressPackageStartupMessages(library(Nebulosa))
 
         plot_data <- read.csv(data_path, stringsAsFactors = FALSE)
 
@@ -205,19 +208,41 @@ def render_single_cell_density_figure(
             annotate("text", x = 0, y = 0, label = "No cells in current selection", family = "__R_UI_FAMILY__", size = 7, colour = "#64748b") +
             theme_void()
         } else {
-          p <- ggplot(plot_data, aes(x = umap_1, y = umap_2)) +
-            geom_point(size = 0.10, colour = "#c6ccd2", alpha = 0.35) +
-            stat_density_2d(
-              aes(fill = after_stat(level), alpha = after_stat(level), weight = expression),
-              geom = "polygon",
-              contour = TRUE,
-              bins = 10,
-              colour = NA
+          plot_data$expression <- pmax(as.numeric(plot_data$expression), 0)
+          cell_ids <- paste0("cell_", seq_len(nrow(plot_data)))
+          density_matrix <- Matrix(rbind(plot_data$expression, rep(0, nrow(plot_data))), sparse = TRUE)
+          rownames(density_matrix) <- c("NENMRDBGENE", "NEBULOSADUMMY")
+          colnames(density_matrix) <- cell_ids
+
+          density_object <- CreateSeuratObject(counts = density_matrix, assay = "RNA", project = "NEN_MRdb_density")
+
+          umap_embeddings <- as.matrix(plot_data[, c("umap_1", "umap_2")])
+          rownames(umap_embeddings) <- cell_ids
+          colnames(umap_embeddings) <- c("UMAP_1", "UMAP_2")
+          if (nrow(umap_embeddings) < 10 || qr(umap_embeddings)$rank < 2) {
+            umap_embeddings[, 1] <- umap_embeddings[, 1] + sin(seq_len(nrow(umap_embeddings))) * 1e-5
+            umap_embeddings[, 2] <- umap_embeddings[, 2] + cos(seq_len(nrow(umap_embeddings))) * 1e-5
+          }
+          density_object[["umap"]] <- CreateDimReducObject(
+            embeddings = umap_embeddings,
+            key = "UMAP_",
+            assay = DefaultAssay(density_object)
+          )
+
+          p <- Nebulosa::plot_density(
+            density_object,
+            features = "NENMRDBGENE",
+            slot = "counts",
+            reduction = "umap",
+            joint = FALSE,
+            combine = FALSE
+          ) +
+            scale_colour_gradientn(
+              colours = c("#dfe7ee", "#f5b8a9", "#d95f4e", "#A50F15"),
+              name = "__GENE__"
             ) +
-            scale_fill_gradient(low = "white", high = "#A50F15") +
-            scale_alpha(range = c(0.05, 0.72), guide = "none") +
             coord_equal() +
-            labs(title = "__GENE__", x = "UMAP 1", y = "UMAP 2", fill = "__GENE__") +
+            labs(title = "__GENE__", x = "UMAP 1", y = "UMAP 2", colour = "__GENE__") +
             theme_minimal(base_size = 16, base_family = "__R_UI_FAMILY__") +
             theme(
               text = element_text(family = "__R_UI_FAMILY__"),
