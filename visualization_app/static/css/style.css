@@ -4252,8 +4252,8 @@ html[data-theme="light"] .download-external-link {
 
 .download-release-hero {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 0.38fr);
-    gap: 22px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
     padding: 34px 40px 30px;
     overflow: hidden;
 }
@@ -4274,33 +4274,9 @@ html[data-theme="light"] .download-external-link {
 }
 
 .download-release-copy .workspace-copy {
-    max-width: 84ch;
+    max-width: 76ch;
 }
 
-.download-release-panel {
-    display: grid;
-    align-content: start;
-    gap: 12px;
-    min-height: 190px;
-    padding: 22px;
-    border: 1px solid var(--line);
-    border-radius: 26px;
-    background: linear-gradient(150deg, rgba(70, 125, 102, 0.16), rgba(255,255,255,0.035));
-}
-
-.download-release-panel strong {
-    color: var(--text-strong);
-    font-size: clamp(1.45rem, 2vw, 2.25rem);
-    letter-spacing: -0.035em;
-}
-
-.download-release-panel p {
-    margin: 0;
-    color: var(--text-muted);
-    line-height: 1.5;
-}
-
-.download-status-pill,
 .download-source-label {
     display: inline-flex;
     width: fit-content;
@@ -4717,6 +4693,7 @@ html[data-theme="light"] .download-local-nav a:hover {
 .atlas-center-label {
     position: absolute;
     z-index: 3;
+    width: min(190px, 53%);
     text-align: center;
     line-height: 1.05;
 }
@@ -4724,8 +4701,8 @@ html[data-theme="light"] .download-local-nav a:hover {
 .atlas-center-label strong {
     display: block;
     color: var(--text-strong);
-    font-size: clamp(3.1rem, 7vw, 4.6rem);
-    letter-spacing: -0.075em;
+    font-size: clamp(2.35rem, 4.6vw, 3.25rem);
+    letter-spacing: -0.045em;
 }
 
 .atlas-center-label span {

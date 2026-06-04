@@ -9,7 +9,7 @@
     { key: 'stomach', label: 'Stomach', cells: 16478, samples: 5, color: 'var(--atlas-stomach)' },
   ];
   const totals = { cells: 171430, samples: 88 };
-  const totalText = { cells: '171k', samples: '88' };
+  const totalText = { cells: '171,430', samples: '88' };
   const totalLabel = { cells: 'cells · final atlas', samples: 'samples · final atlas' };
 
   const organList = card.querySelector('[data-atlas-organ-list]');
@@ -60,7 +60,7 @@
             <strong>${organ.label}</strong>
             <small>${fmt(organ.cells)} cells · ${fmt(organ.samples)} samples</small>
           </div>
-          <span class="atlas-organ-share">${share.toFixed(1)}%</span>
+          <span class="atlas-organ-share">${fmt(organ[metric])} ${metric}</span>
           <div class="atlas-organ-bar" aria-hidden="true"><i style="width: ${bar.toFixed(1)}%;"></i></div>
         </article>
       `;
