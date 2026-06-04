@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Download | NEN-MRdb</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=20260604a">
+    <link rel="stylesheet" href="/static/css/style.css?v=20260604c">
     <script>
         (function () {
             try {
@@ -83,7 +83,6 @@
                     <a href="#single-cell">Single-cell objects</a>
                     <a href="#mr-results">MR result tables</a>
                     <a href="#source-data">Source data links</a>
-                    <a href="#citation-version">Citation & version</a>
                 </nav>
             </aside>
 
@@ -142,11 +141,7 @@
                 <section id="single-cell" class="section-card download-section">
                     <div class="about-accent-line" aria-hidden="true"></div>
                     <div class="download-section-head">
-                        <p class="eyebrow">Single-cell objects</p>
                         <h2>Processed neuroendocrine neoplasm single-cell atlas</h2>
-                        <p class="workspace-copy">
-                            The atlas is released in two curation states and two analysis formats. H5AD files were generated through the project Seurat-to-H5AD utility for Python users, while QS files support R/Seurat reuse.
-                        </p>
                     </div>
                     <div class="download-table-wrap">
                         <table class="download-resource-table">
@@ -206,19 +201,14 @@
                 <section id="mr-results" class="section-card download-section">
                     <div class="about-accent-line" aria-hidden="true"></div>
                     <div class="download-section-head">
-                        <p class="eyebrow">Mendelian randomization results</p>
                         <h2>Website result tables</h2>
-                        <p class="workspace-copy">
-                            These downloadable tables correspond to the MR data displayed in the eQTL & SC and Bidirectional MR modules.
-                        </p>
                     </div>
                     <div class="download-table-wrap">
-                        <table class="download-resource-table">
+                        <table class="download-resource-table mr-results-table">
                             <thead>
                                 <tr>
                                     <th>Resource</th>
                                     <th>Module</th>
-                                    <th>Description</th>
                                     <th>Format</th>
                                     <th>Size</th>
                                     <th>Version</th>
@@ -229,29 +219,21 @@
                                 <tr>
                                     <td><strong>eQTL MR result tables</strong><small>10 source CSV files; 615,868 records</small></td>
                                     <td>eQTL & SC</td>
-                                    <td>eQTL-informed MR result tables used by the gene-first workspace.</td>
-                                    <td><span class="download-format-badge">CSV bundle</span> <span class="download-format-badge">XLSX workbook</span></td>
-                                    <td>40.88 MiB / 81.27 MiB</td>
+                                    <td><span class="download-format-badge">CSV</span></td>
+                                    <td>40.88 MiB</td>
                                     <td>v1.0</td>
                                     <td>
-                                        <div class="download-pair">
-                                            <a class="ghost-btn" href="/api/downloads/mr-eqtl-csv-bundle" download="NEN-MRdb_v1_eqtl_mr_result_tables_csv.zip">CSV bundle</a>
-                                            <a class="ghost-btn" href="/api/downloads/mr-eqtl-xlsx" download="NEN-MRdb_v1_eqtl_mr_result_tables.xlsx">XLSX</a>
-                                        </div>
+                                        <a class="ghost-btn" href="/api/downloads/mr-eqtl-csv-bundle" download="NEN-MRdb_v1_eqtl_mr_result_tables_csv.zip">CSV</a>
                                     </td>
                                 </tr>
                                 <tr>
                                     <td><strong>Bidirectional trait MR tables</strong><small>20 source CSV files; 268,880 records</small></td>
                                     <td>Bidirectional MR</td>
-                                    <td>Full bidirectional MR result tables for phenotype-oriented datasets.</td>
-                                    <td><span class="download-format-badge">CSV bundle</span> <span class="download-format-badge">XLSX workbook</span></td>
-                                    <td>18.74 MiB / 35.93 MiB</td>
+                                    <td><span class="download-format-badge">CSV</span></td>
+                                    <td>18.74 MiB</td>
                                     <td>v1.0</td>
                                     <td>
-                                        <div class="download-pair">
-                                            <a class="ghost-btn" href="/api/downloads/mr-trait-csv-bundle" download="NEN-MRdb_v1_bidirectional_trait_mr_result_tables_csv.zip">CSV bundle</a>
-                                            <a class="ghost-btn" href="/api/downloads/mr-trait-xlsx" download="NEN-MRdb_v1_bidirectional_trait_mr_result_tables.xlsx">XLSX</a>
-                                        </div>
+                                        <a class="ghost-btn" href="/api/downloads/mr-trait-csv-bundle" download="NEN-MRdb_v1_bidirectional_trait_mr_result_tables_csv.zip">CSV</a>
                                     </td>
                                 </tr>
                             </tbody>
@@ -262,56 +244,19 @@
                 <section id="source-data" class="section-card download-section">
                     <div class="about-accent-line" aria-hidden="true"></div>
                     <div class="download-section-head">
-                        <p class="eyebrow">External source data</p>
                         <h2>Original UKB and FinnGen resources</h2>
-                        <p class="workspace-copy">
-                            NEN-MRdb-derived results are provided above. Original external summary statistics should be obtained from the official source portals listed here.
-                        </p>
                     </div>
                     <div class="download-source-grid">
                         <a class="download-source-card" href="https://www.nealelab.is/uk-biobank" target="_blank" rel="noopener noreferrer">
                             <span class="download-source-label">UKB source</span>
                             <strong>UKB Neale Lab summary statistics</strong>
-                            <p>Original UK Biobank GWAS summary statistics resource used for source trait access.</p>
-                            <em>Open source site</em>
-                        </a>
-                        <a class="download-source-card" href="https://www.finngen.fi/en/access_results" target="_blank" rel="noopener noreferrer">
-                            <span class="download-source-label">FinnGen source</span>
-                            <strong>FinnGen public results download</strong>
-                            <p>Official FinnGen access page for public GWAS summary statistics.</p>
                             <em>Open source site</em>
                         </a>
                         <a class="download-source-card" href="https://r12.finngen.fi/" target="_blank" rel="noopener noreferrer">
                             <span class="download-source-label">FinnGen R12</span>
                             <strong>FinnGen R12 results browser</strong>
-                            <p>Results browser for trait lookup and source-data verification.</p>
                             <em>Open browser</em>
                         </a>
-                    </div>
-                </section>
-
-                <section id="citation-version" class="section-card download-section download-citation-section">
-                    <div class="about-accent-line" aria-hidden="true"></div>
-                    <div class="download-section-head">
-                        <p class="eyebrow">Citation & version</p>
-                        <h2>Release metadata to add before publication</h2>
-                    </div>
-                    <div class="download-version-grid">
-                        <article>
-                            <span>Release</span>
-                            <strong>NEN-MRdb v1.0</strong>
-                            <p>Current draft release label. Replace with final version and release date.</p>
-                        </article>
-                        <article>
-                            <span>Citation</span>
-                            <strong>Pending</strong>
-                            <p>Add recommended citation text, DOI, and publication link after manuscript finalization.</p>
-                        </article>
-                        <article>
-                            <span>Integrity</span>
-                            <strong>Checksums pending</strong>
-                            <p>Add MD5 or SHA256 checksums and a downloadable manifest for all hosted files.</p>
-                        </article>
                     </div>
                 </section>
             </div>
