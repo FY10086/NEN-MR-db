@@ -5055,10 +5055,10 @@ html[data-theme="light"] .atlas-metric-toggle button.active {
 
 .download-modal {
     position: relative;
-    width: min(560px, 100%);
+    width: min(480px, 100%);
     display: grid;
-    gap: 15px;
-    padding: 26px;
+    gap: 14px;
+    padding: 24px;
     border: 1px solid var(--line);
     border-radius: 28px;
     background: linear-gradient(180deg, rgba(28, 42, 37, 0.98), rgba(18, 31, 27, 0.98));
@@ -5097,10 +5097,10 @@ html[data-theme="light"] .atlas-metric-toggle button.active {
 
 .download-modal h2 {
     margin: 0;
-    max-width: 420px;
+    max-width: 360px;
     color: var(--text-strong);
-    font-size: clamp(1.6rem, 3vw, 2.35rem);
-    letter-spacing: -0.04em;
+    font-size: clamp(1.45rem, 2.7vw, 2rem);
+    letter-spacing: -0.035em;
 }
 
 .download-modal p {
@@ -5160,6 +5160,13 @@ html[data-theme="light"] .atlas-metric-toggle button.active {
 .download-modal-actions {
     display: flex;
     justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.download-modal-confirm {
+    border-color: rgba(129, 190, 168, 0.38);
+    background: rgba(109, 151, 125, 0.16);
 }
 
 .download-modal-open {

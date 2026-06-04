@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Download | NEN-MRdb</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=20260604c">
+    <link rel="stylesheet" href="/static/css/style.css?v=20260604e">
     <script>
         (function () {
             try {
@@ -264,30 +264,17 @@
     </main>
 
     <div class="download-modal-backdrop" data-download-modal hidden>
-        <div class="download-modal" role="dialog" aria-modal="true" aria-labelledby="download-modal-title" aria-describedby="download-modal-desc" tabindex="-1">
+        <div class="download-modal" role="dialog" aria-modal="true" aria-labelledby="download-modal-title" tabindex="-1">
             <button type="button" class="download-modal-close" data-download-modal-close aria-label="Cancel download">×</button>
-            <p class="download-modal-kicker">Confirm download</p>
-            <h2 id="download-modal-title">Choose final atlas format</h2>
-            <p id="download-modal-desc">Select the format you want to download. Click outside this dialog, press Escape, or use Cancel to close without starting a download.</p>
-            <div class="download-modal-options" aria-label="Final atlas download options">
-                <a class="download-modal-option" data-download-modal-option="single-cell-final-qs" href="/api/downloads/single-cell-final-qs" download="NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.qs">
-                    <strong>Final atlas · QS format</strong>
-                    <span>Recommended for R/Seurat reuse.</span>
-                    <em>Download final QS</em>
-                </a>
-                <a class="download-modal-option" data-download-modal-option="single-cell-final-h5ad" href="/api/downloads/single-cell-final-h5ad" download="NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.h5ad">
-                    <strong>Final atlas · H5AD format</strong>
-                    <span>Recommended for Python/AnnData reuse.</span>
-                    <em>Download final H5AD</em>
-                </a>
-            </div>
+            <h2 id="download-modal-title" data-download-modal-title>Download final atlas?</h2>
             <div class="download-modal-actions">
                 <button type="button" class="ghost-btn" data-download-modal-close>Cancel</button>
+                <a class="ghost-btn download-modal-confirm" data-download-modal-confirm href="#">Confirm download</a>
             </div>
         </div>
     </div>
 
     <script src="/static/js/theme.js?v=20260411b"></script>
-    <script src="/static/js/download.js?v=20260604a"></script>
+    <script src="/static/js/download.js?v=20260604d"></script>
 </body>
 </html>

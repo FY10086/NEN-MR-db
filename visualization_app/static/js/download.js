@@ -77,19 +77,36 @@
     const modal = document.querySelector('[data-download-modal]');
     if (!modal) return;
 
+    const resources = {
+      'single-cell-final-qs': {
+        title: 'Download final QS?',
+        href: '/api/downloads/single-cell-final-qs',
+        filename: 'NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.qs',
+        action: 'Confirm QS download',
+      },
+      'single-cell-final-h5ad': {
+        title: 'Download final H5AD?',
+        href: '/api/downloads/single-cell-final-h5ad',
+        filename: 'NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.h5ad',
+        action: 'Confirm H5AD download',
+      },
+    };
+
     const dialog = modal.querySelector('.download-modal');
+    const title = modal.querySelector('[data-download-modal-title]');
+    const confirm = modal.querySelector('[data-download-modal-confirm]');
     const triggers = Array.from(document.querySelectorAll('[data-download-modal-trigger]'));
     const closeButtons = Array.from(modal.querySelectorAll('[data-download-modal-close]'));
-    const options = Array.from(modal.querySelectorAll('[data-download-modal-option]'));
     let lastTrigger = null;
 
-    function setSelected() {
-      options.forEach((option) => option.classList.remove('is-selected'));
-    }
-
     function openModal(resourceId, trigger) {
+      const resource = resources[resourceId];
+      if (!resource || !confirm) return;
       lastTrigger = trigger || null;
-      setSelected(resourceId);
+      title.textContent = resource.title;
+      confirm.textContent = resource.action;
+      confirm.href = resource.href;
+      confirm.download = resource.filename;
       modal.hidden = false;
       document.body.classList.add('download-modal-open');
       requestAnimationFrame(() => dialog.focus());
@@ -98,7 +115,6 @@
     function closeModal() {
       modal.hidden = true;
       document.body.classList.remove('download-modal-open');
-      setSelected(null);
       if (lastTrigger) lastTrigger.focus();
     }
 
@@ -119,11 +135,11 @@
       if (!modal.hidden && event.key === 'Escape') closeModal();
     });
 
-    options.forEach((option) => {
-      option.addEventListener('click', () => {
+    if (confirm) {
+      confirm.addEventListener('click', () => {
         window.setTimeout(closeModal, 120);
       });
-    });
+    }
   }
 
   initDownloadModal();
