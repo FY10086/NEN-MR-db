@@ -5698,3 +5698,68 @@ html[data-theme="light"] .help-shot figcaption { border-color: rgba(52,75,67,.10
 html[data-theme="light"] .help-nav-note { border-color: rgba(72,121,93,.24); background: rgba(225,238,222,.62); }
 @media (max-width: 1180px) { .help-hero, .help-layout, .help-section-head { grid-template-columns: 1fr; } .help-local-nav { position: static; } .help-local-nav nav, .help-route-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } .help-local-nav nav { display: grid; } .help-section-meta { justify-content: flex-start; max-width: none; } }
 @media (max-width: 900px) { .help-route-grid, .help-local-nav nav, .help-step { grid-template-columns: 1fr; } .help-hero, .help-section { padding: 26px 22px; } .help-hero-copy h1 { white-space: normal; } }
+
+/* Home module icon background refinement - 2026-06-11 */
+.home-module-card:nth-child(1) { --home-icon-color: rgba(82, 94, 137, 0.82); }
+.home-module-card:nth-child(2) { --home-icon-color: rgba(68, 119, 112, 0.82); }
+.home-module-card:nth-child(3) { --home-icon-color: rgba(148, 102, 90, 0.82); }
+.home-module-card:nth-child(4) { --home-icon-color: rgba(112, 126, 72, 0.82); }
+.home-module-card:nth-child(5) { --home-icon-color: rgba(80, 104, 127, 0.82); }
+.home-module-card:nth-child(6) { --home-icon-color: rgba(132, 91, 104, 0.82); }
+
+.home-module-icon {
+    width: 58px;
+    height: 58px;
+    border: none;
+    border-radius: 0;
+    color: var(--home-icon-color, rgba(45, 109, 97, 0.82));
+    background: transparent;
+    box-shadow: none;
+}
+
+.home-module-icon svg {
+    width: 48px;
+    height: 48px;
+    stroke-width: 1.65;
+}
+
+.home-module-card:hover .home-module-icon {
+    color: var(--home-icon-color, rgba(45, 109, 97, 0.92));
+    transform: translateY(-1px);
+}
+
+html[data-theme="light"] .home-module-icon {
+    color: var(--home-icon-color, rgba(45, 109, 97, 0.82));
+}
+
+html[data-theme="dark"] .home-module-card:nth-child(1),
+.home-module-card:nth-child(1) { --home-icon-color-dark: rgba(177, 188, 238, 0.82); }
+html[data-theme="dark"] .home-module-card:nth-child(2),
+.home-module-card:nth-child(2) { --home-icon-color-dark: rgba(149, 215, 203, 0.82); }
+html[data-theme="dark"] .home-module-card:nth-child(3),
+.home-module-card:nth-child(3) { --home-icon-color-dark: rgba(230, 166, 149, 0.82); }
+html[data-theme="dark"] .home-module-card:nth-child(4),
+.home-module-card:nth-child(4) { --home-icon-color-dark: rgba(202, 215, 142, 0.82); }
+html[data-theme="dark"] .home-module-card:nth-child(5),
+.home-module-card:nth-child(5) { --home-icon-color-dark: rgba(169, 195, 224, 0.82); }
+html[data-theme="dark"] .home-module-card:nth-child(6),
+.home-module-card:nth-child(6) { --home-icon-color-dark: rgba(224, 162, 180, 0.82); }
+
+html:not([data-theme="light"]) .home-module-icon {
+    color: var(--home-icon-color-dark, rgba(129, 197, 191, 0.82));
+}
+
+/* Home module icon dark contrast refinement - 2026-06-11 */
+html[data-theme="dark"] .home-module-card:nth-child(1) { --home-icon-color-dark: rgba(198, 207, 255, 0.94); }
+html[data-theme="dark"] .home-module-card:nth-child(2) { --home-icon-color-dark: rgba(170, 236, 224, 0.94); }
+html[data-theme="dark"] .home-module-card:nth-child(3) { --home-icon-color-dark: rgba(250, 184, 166, 0.94); }
+html[data-theme="dark"] .home-module-card:nth-child(4) { --home-icon-color-dark: rgba(222, 234, 158, 0.94); }
+html[data-theme="dark"] .home-module-card:nth-child(5) { --home-icon-color-dark: rgba(190, 216, 244, 0.94); }
+html[data-theme="dark"] .home-module-card:nth-child(6) { --home-icon-color-dark: rgba(244, 183, 202, 0.94); }
+html[data-theme="dark"] .home-module-icon { color: var(--home-icon-color-dark, rgba(170, 224, 218, 0.94)); }
+html[data-theme="dark"] .home-module-icon svg { stroke-width: 1.78; }
+html[data-theme="dark"] .home-module-card h3 { color: rgba(240, 248, 246, 0.96); }
+html[data-theme="dark"] .home-module-card .workspace-copy { color: rgba(218, 232, 228, 0.78); }
+
+/* Home module dark body text polish - 2026-06-11 */
+html[data-theme="dark"] .home-module-card .workspace-copy { color: rgba(224, 236, 232, 0.84); }
