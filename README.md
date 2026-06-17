@@ -19,6 +19,8 @@ MR-guided single-cell evidence viewer for the four-organ atlas. The current impl
 - Dataset catalog status chips now use compact `SC Data +` / `SC Data -` labels so the single-cell availability state fits inside eQTL dataset cards
 - Current figure iteration: `eQTL & SC` result cards now keep volcano/forest/heatmap control labels and input fields aligned on one baseline, the volcano card title matches the exported `MR Volcano Plot`, and the heatmap now shows only the three sensitivity metrics with a shared right-side `p<0.05 + 1/0.05` legend
 - Current gene-page iteration: `eQTL & SC` gene evidence now includes a literature lookup card between Context Filters and Figure Panel, using `Neuroendocrine AND {gene}` against Europe PMC first, Crossref second, and a PubMed manual-search fallback; automatic matches require the selected gene plus NEN/neuroendocrine wording in the title or abstract
+- Current AI export iteration: the `eQTL & SC`, `Gene browse`, and `Bidirectional MR` Markdown exports now start with direct downstream LLM instructions that forbid asking the user what to do and require immediate English report generation; Bidirectional MR now uses a compact export with only OR > 1 risk-direction top five and OR < 1 protective-direction top five records, adds readable clinical feature labels with UKB/FinnGen source guidance, and directs users back to the database for other clinical features
+- Current Help iteration: the Help walkthroughs now include updated screenshots for eQTL single-cell filters and Gene browse dataset re-selection, plus AI-ready Markdown export steps for `eQTL & SC`, `Gene browse`, and `Bidirectional MR`
 - Current milestone: `Bidirectional MR` now ships as an active workspace instead of a placeholder and mirrors the `Search -> Results` flow used by `eQTL & SC`
 - Bidirectional MR figure rendering now applies an `Rscript` timeout and falls back to the PIL renderer so one stalled forest/heatmap subprocess does not block the single-worker service
 - The shared R renderer now writes a temporary `.R` file before execution instead of passing long scripts through `Rscript -e`, restoring the intended R-rendered bidirectional forest/heatmap figures on this environment
@@ -169,6 +171,7 @@ Temporary public access for colleague testing:
 - the Bidirectional MR dataset catalog groups paired `-6` / `-8` files into one dataset family and lets the user switch instrument threshold from the left query builder without leaving the workspace
 - the Bidirectional MR catalog also groups paired `1e-06` / `1e-08` FinnGen+UKB files into one card per organ-matched cancer type, using the same organ color language as the eQTL catalog
 - the single-cell Organ, Status, and Celltype UMAP views now use `ggsci::scale_color_d3("category20", na.value = "grey80")` for categorical colors
+- the Help page now explains the `Export AI report (.md)` action in all three workflows so users can download the prepared Markdown context and send it directly to an LLM for interpretation and analysis
 
 
 # how to start

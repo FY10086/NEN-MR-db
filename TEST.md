@@ -21,7 +21,21 @@ python3 -m unittest discover -s tests -v
 
 Expected:
 - all tests pass
-- current total is `25 tests`
+- test count may change as module contract tests are added; prefer the focused commands below when validating a narrow AI export change
+
+Focused AI Markdown export checks:
+
+```bash
+python3 -m unittest tests.test_ai_report tests.test_mr_catalog tests.test_route_contracts
+python3 -m py_compile visualization_app/backend/ai_report.py
+curl -sS 'http://127.0.0.1:18080/api/trait-mr/export.md?dataset_id=GCST004746_Lung_cancer&iv_strength=-6&significance_mode=none&methods=ALL' | rg -n 'Selected top risk/protective|discussion_focus_group|clinical_feature_readable_label|OR > 1|OR < 1|return to the NEN-MRdb database|final report in English'
+curl -sS 'http://127.0.0.1:18080/api/browse/export.md?gene=RET&dataset_id=all&significance_mode=none&methods=ALL' | head -40
+```
+
+Expected:
+- `test_ai_report` confirms Bidirectional MR AI exports only the compact selected table: OR > 1 risk-direction top five plus OR < 1 protective-direction top five
+- generated Bidirectional MR Markdown includes the selected-result section, `discussion_focus_group`, `clinical_feature_readable_label`, and the instruction to return to the NEN-MRdb database for other clinical features
+- generated Markdown begins with `DIRECT LLM TASK - READ FIRST` and a visible `Direct task for the LLM` section that tells the LLM to produce the English report immediately rather than asking the user what task to perform
 
 ## 2. CLI Help Check
 
@@ -216,6 +230,15 @@ After opening `/`, `/eqtl`, `/about`, and `/trait-mr` in the browser:
 - confirm navigation, headings, body copy, buttons, labels, and cards all use one consistent Times-style serif font family
 - confirm the page no longer mixes sans-serif UI text with Times-style serif text
 - after generating forest, volcano, and heatmap figures on `/eqtl`, confirm the plot text matches the same Times-style visual direction as the surrounding page
+
+## 8.8 Help Walkthrough Smoke
+
+After opening `/static/help.html` in the browser:
+- confirm the Help page remains English-only and visually aligned with the existing portal card system
+- confirm `eQTL & SC` includes Step 5 for atlas context filters and Step 7 for exporting AI-ready Markdown
+- confirm `Gene browse` includes the updated Step 3 dataset-scope screenshot and Step 5 for exporting AI-ready Markdown
+- confirm `Bidirectional MR` includes Step 4 for exporting AI-ready Markdown
+- confirm the AI export steps explain that the downloaded `.md` file can be provided directly to an LLM for interpretation and analysis
 
 ## 9. Portal Route Smoke
 
