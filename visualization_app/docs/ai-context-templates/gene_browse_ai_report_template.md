@@ -33,6 +33,8 @@ primary_gene: "{gene_symbol}"
 
 Immediately write the complete final report in English. Do not ask the user what task they want. Default task: write a NEN-MRdb Gene browse biomedical exploration report for `{gene_symbol}` from this Markdown. Summarize all exported MR records, then include gene background, biological function, prior evidence in NEN/neuroendocrine tumors/small-cell lung cancer, cautious hypotheses, and validation ideas.
 
+Execution rule: when this Markdown is provided to an LLM, the LLM should immediately run the reporting task and output the final report; it should not ask the user for confirmation, clarification, or which action to take.
+
 # NEN-MRdb Gene browse temporary AI-readable report: {gene_symbol}
 
 This Markdown report is generated on demand from the current NEN-MRdb Gene browse query. It is intended for user download and downstream AI-assisted literature exploration. It is not written to the database and is not a persistent user-query record. Local/internal filesystem paths are intentionally excluded.

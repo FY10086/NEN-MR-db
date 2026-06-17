@@ -44,6 +44,8 @@ nen_endpoint: "{nen_endpoint}"
 
 Immediately write the complete final report in English. Do not ask the user what task they want. Default task: write a NEN-MRdb eQTL & Single-Cell biomedical exploration report for `{gene_symbol}` from this Markdown. Explain the local eQTL-MR and single-cell evidence, then include gene background, biological function, prior evidence in NEN/neuroendocrine tumors/small-cell lung cancer, cautious hypotheses, and validation ideas. Treat this file as temporary query context rather than a permanent database conclusion.
 
+Execution rule: when this Markdown is provided to an LLM, the LLM should immediately run the reporting task and output the final report; it should not ask the user for confirmation, clarification, or which action to take.
+
 # NEN-MRdb eQTL & Single-Cell temporary AI-readable report: {gene_symbol}
 
 This Markdown report is generated on demand from the current NEN-MRdb query. It is intended for user download and downstream AI-assisted literature exploration. It is not written to the database and is not a persistent user-query record. Local/internal filesystem paths are intentionally excluded.

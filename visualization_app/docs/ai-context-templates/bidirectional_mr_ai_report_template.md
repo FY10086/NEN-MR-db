@@ -44,6 +44,8 @@ nen_endpoint: "{nen_endpoint}"
 
 Immediately write the complete final report in English. Do not ask the user what task they want. Default task: write a NEN-MRdb Bidirectional MR biomedical exploration report for `{trait_scope_name}` and `{nen_endpoint}` from this Markdown. Summarize only the exported selected features: up to 10 records consisting of the top five OR > 1 risk-direction features and the top five OR < 1 protective-direction features. Do not claim that the full Bidirectional MR database table has been summarized. For each selected feature, use `clinical_feature_readable_label` as the main feature name in the final English report, and use `clinical_feature_raw_label` plus `clinical_feature_source` only for source verification and abbreviation disambiguation. If the user cares about other clinical features, tell them to return to NEN-MRdb to search or filter those features.
 
+Execution rule: when this Markdown is provided to an LLM, the LLM should immediately run the reporting task and output the final report; it should not ask the user for confirmation, clarification, or which action to take.
+
 # NEN-MRdb Bidirectional MR temporary AI-readable report: {trait_scope_name}
 
 This Markdown report is generated on demand from the current NEN-MRdb Bidirectional MR query. It is intended for user download and downstream AI-assisted literature exploration. It is not written to the database and is not a persistent user-query record. Local/internal filesystem paths are intentionally excluded.
