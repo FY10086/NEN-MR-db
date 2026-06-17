@@ -6,9 +6,12 @@ from __future__ import annotations
 import io
 import json
 import logging
+import mimetypes
 import os
 import re
+import uuid
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from html import unescape
 from pathlib import Path
@@ -23,9 +26,16 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
+from PIL import Image
 from pydantic import BaseModel
 
 from . import r_worker_pool
+from .ai_report import (
+    build_eqtl_single_cell_values,
+    build_gene_browse_values,
+    build_trait_mr_values,
+    render_template,
+)
 from .atlas_store import AtlasStore, normalize_celltype_label, normalize_celltype_series
 from .mr_catalog import (
     MRCatalog,
@@ -55,6 +65,7 @@ from .single_cell_render import (
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+mimetypes.add_type("image/webp", ".webp")
 
 RESULTS_ROOT = Path(os.environ.get("SCMR_RESULTS_ROOT", "/home/charles/MR/MR_analysis/results"))
 TRAIT_RESULTS_ROOT = Path(os.environ.get("SCMR_TRAIT_RESULTS_ROOT", "/home/charles/MR/MR_analysis/results/双病"))
@@ -116,6 +127,10 @@ _gene_plot_cache: OrderedDict[tuple, bytes] = OrderedDict()
 _gene_plot_cache_lock = Lock()
 _gene_literature_cache: OrderedDict[str, dict] = OrderedDict()
 _gene_literature_cache_lock = Lock()
+_query_jobs: OrderedDict[str, dict] = OrderedDict()
+_query_jobs_lock = Lock()
+_query_job_executor = ThreadPoolExecutor(max_workers=int(os.environ.get("SCMR_QUERY_JOB_WORKERS", "4")))
+QUERY_JOB_CACHE_LIMIT = int(os.environ.get("SCMR_QUERY_JOB_CACHE_LIMIT", "64"))
 
 
 class MRQueryRequest(BaseModel):
@@ -173,7 +188,7 @@ async def disable_client_cache(request, call_next):
     response = await call_next(request)
     path = request.url.path
     if (
-        path in {"/", "/eqtl", "/eqtl/", "/browse", "/browse/", "/about", "/about/", "/trait-mr", "/trait-mr/"}
+        path in {"/", "/eqtl", "/eqtl/", "/browse", "/browse/", "/help", "/help/", "/about", "/about/", "/trait-mr", "/trait-mr/"}
         or path.startswith("/static/")
         or path.startswith("/api/mr/")
         or path.startswith("/api/browse/")
@@ -190,6 +205,84 @@ APP_ROOT = Path(__file__).resolve().parent.parent
 static_path = APP_ROOT / "static"
 if static_path.exists():
     app.mount("/static", StaticFiles(directory=str(static_path)), name="static")
+
+
+AI_TEMPLATE_ROOT = APP_ROOT / "docs" / "ai-context-templates"
+
+
+def _ai_template_path(filename: str) -> Path:
+    path = AI_TEMPLATE_ROOT / filename
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"AI report template not found: {filename}")
+    return path
+
+
+def _markdown_response(markdown: str, filename: str) -> Response:
+    return Response(
+        content=markdown,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def _safe_download_token(value: object) -> str:
+    token = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(value or "query")).strip("_")
+    return token[:80] or "query"
+
+
+def _gene_expression_summary(gene: str) -> dict:
+    atlas = _atlas()
+    if atlas.lookup_gene(gene) is None:
+        return {"organ_tsv": "Gene is not available in the single-cell atlas.", "celltype_tsv": "Gene is not available in the single-cell atlas."}
+
+    obs = atlas.get_obs_frame()
+    expression = atlas.get_gene_expression(gene)
+    celltype_column = resolve_celltype_source_column(obs.columns)
+    celltype_series = normalize_celltype_series(_obs_string_series(obs, celltype_column))
+    sample_column = next((column for column in ["sample_id", "patient_id", "orig.ident", "dataset"] if column in obs.columns), None)
+    frame = pd.DataFrame(
+        {
+            "organ": obs["organ"].fillna("Unknown").astype(str) if "organ" in obs.columns else "Unknown",
+            "celltype": celltype_series,
+            "sample_id": _obs_string_series(obs, sample_column) if sample_column else pd.Series(["Unknown"] * len(obs), index=obs.index),
+            "expression": expression,
+        }
+    )
+
+    def summarize(keys: list[str]) -> pd.DataFrame:
+        grouped = frame.groupby(keys, dropna=False)
+        summary = grouped.agg(
+            avg_expr=("expression", "mean"),
+            pct_expr=("expression", lambda values: float((values > 0).mean() * 100.0)),
+            n_cells=("expression", "size"),
+            n_samples=("sample_id", "nunique"),
+        ).reset_index()
+        if summary.empty:
+            return summary
+        mean_value = float(summary["avg_expr"].mean())
+        std_value = float(summary["avg_expr"].std(ddof=0))
+        summary["scaled_avg_expr"] = 0.0 if std_value == 0 else (summary["avg_expr"] - mean_value) / std_value
+        numeric_cols = ["avg_expr", "pct_expr", "scaled_avg_expr"]
+        for column in numeric_cols:
+            summary[column] = summary[column].astype(float).round(4)
+        summary = summary.sort_values(["scaled_avg_expr", "avg_expr"], ascending=[False, False], kind="mergesort")
+        return summary
+
+    organ_summary = summarize(["organ"])
+    celltype_summary = summarize(["celltype"])
+    if not celltype_summary.empty:
+        dominant_organs = (
+            frame.groupby("celltype")["organ"]
+            .agg(lambda values: values.value_counts().index[0] if len(values) else "Unknown")
+            .to_dict()
+        )
+        celltype_summary.insert(1, "organ", celltype_summary["celltype"].map(dominant_organs).fillna("Unknown"))
+    return {
+        "top_organ": organ_summary.iloc[0].to_dict() if not organ_summary.empty else {},
+        "top_celltype": celltype_summary.iloc[0].to_dict() if not celltype_summary.empty else {},
+        "organ_tsv": organ_summary.to_csv(sep="\t", index=False).strip() if not organ_summary.empty else "No organ expression summary is available.",
+        "celltype_tsv": celltype_summary.to_csv(sep="\t", index=False).strip() if not celltype_summary.empty else "No celltype expression summary is available.",
+    }
 
 
 def _catalog() -> MRCatalog:
@@ -210,11 +303,78 @@ def _trait_catalog() -> TraitMRCatalog:
     return app.state.trait_catalog
 
 
+def _remember_query_job(job_id: str, job: dict):
+    with _query_jobs_lock:
+        _query_jobs[job_id] = job
+        while len(_query_jobs) > QUERY_JOB_CACHE_LIMIT:
+            _query_jobs.popitem(last=False)
+
+
+def _update_query_job(job_id: str, **updates):
+    with _query_jobs_lock:
+        job = _query_jobs.get(job_id)
+        if job is None:
+            return
+        job.update(updates)
+        _query_jobs.move_to_end(job_id)
+
+
+def _query_job_payload(job_id: str) -> dict:
+    with _query_jobs_lock:
+        job = _query_jobs.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Query job not found")
+        _query_jobs.move_to_end(job_id)
+        payload = {"job_id": job_id, "status": job["status"], "kind": job["kind"]}
+        if "result" in job:
+            payload["result"] = job["result"]
+        if "error" in job:
+            payload["error"] = job["error"]
+        return payload
+
+
+def _start_query_job(kind: str, callback) -> dict:
+    job_id = uuid.uuid4().hex
+    _remember_query_job(job_id, {"kind": kind, "status": "queued"})
+
+    def run():
+        _update_query_job(job_id, status="running")
+        try:
+            _update_query_job(job_id, status="succeeded", result=callback())
+        except Exception as exc:
+            logger.exception("Async query job failed: %s", job_id)
+            _update_query_job(job_id, status="failed", error=str(exc))
+
+    _query_job_executor.submit(run)
+    return {"job_id": job_id, "status": "queued", "kind": kind}
+
+
 def _serve_static_page(filename: str):
     page_path = static_path / filename
     if page_path.exists():
         return FileResponse(page_path)
     raise HTTPException(status_code=404, detail=f"Frontend page not found: {filename}")
+
+
+def _png_to_webp_bytes(payload: bytes, *, quality: int = 84) -> bytes:
+    image = Image.open(io.BytesIO(payload))
+    if image.mode not in {"RGB", "RGBA"}:
+        image = image.convert("RGBA")
+    output = io.BytesIO()
+    image.save(output, format="WEBP", quality=quality, method=6)
+    return output.getvalue()
+
+
+def _maybe_webp_payload(payload: bytes, fmt: str) -> bytes:
+    return _png_to_webp_bytes(payload) if fmt == "webp" else payload
+
+
+def _image_media_type(fmt: str) -> str:
+    if fmt == "pdf":
+        return "application/pdf"
+    if fmt == "webp":
+        return "image/webp"
+    return "image/png"
 
 
 @app.get("/api/downloads/{resource_id}")
@@ -252,6 +412,12 @@ def serve_browse_workspace():
 @app.get("/about/")
 def serve_about_page():
     return _serve_static_page("about.html")
+
+
+@app.get("/help")
+@app.get("/help/")
+def serve_help_page():
+    return _serve_static_page("help.html")
 
 
 @app.get("/trait-mr")
@@ -301,61 +467,93 @@ def list_trait_mr_methods():
 @app.post("/api/mr/query")
 def query_mr_table(request: MRQueryRequest):
     try:
-        payload = _catalog().query_dataset(
-            request.dataset_id,
-            request.significance_mode,
-            request.significance_threshold,
-            request.methods,
-        )
-        payload["forest_plot_href"] = _mr_plot_href("forest", request)
-        payload["volcano_plot_href"] = _mr_plot_href("volcano", request)
-        payload["heatmap_plot_href"] = _mr_plot_href("heatmap", request)
-        payload["robustness_plot_href"] = payload["heatmap_plot_href"]
-        payload["excel_href"] = f"/api/mr/export.xlsx?{_mr_query_string(request)}"
-        payload["csv_href"] = f"/api/mr/export.csv?{_mr_query_string(request)}"
-        return payload
+        return _run_mr_query(request)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/mr/query-async")
+def start_mr_query_job(request: MRQueryRequest):
+    return _start_query_job("mr", lambda: _run_mr_query(request))
 
 
 @app.post("/api/browse/query")
 def query_browse_table(request: BrowseMRQueryRequest):
     try:
-        payload = _catalog().query_gene_across_datasets(
-            request.gene,
-            _browse_dataset_scope(request.dataset_id, request.dataset_ids),
-            request.significance_mode,
-            request.significance_threshold,
-            request.methods,
-        )
-        payload["forest_plot_href"] = _browse_plot_href("forest", request)
-        payload["heatmap_plot_href"] = _browse_plot_href("heatmap", request)
-        payload["excel_href"] = f"/api/browse/export.xlsx?{_browse_query_string(request)}"
-        payload["csv_href"] = f"/api/browse/export.csv?{_browse_query_string(request)}"
-        return payload
+        return _run_browse_query(request)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/browse/query-async")
+def start_browse_query_job(request: BrowseMRQueryRequest):
+    return _start_query_job("browse", lambda: _run_browse_query(request))
 
 
 @app.post("/api/trait-mr/query")
 def query_trait_mr_table(request: TraitMRQueryRequest):
     try:
-        payload = _trait_catalog().query_dataset(
-            request.dataset_id,
-            request.significance_mode,
-            request.significance_threshold,
-            request.methods,
-            iv_strength=request.iv_strength,
-        )
-        payload["forest_plot_href"] = _trait_mr_plot_href("forest", request)
-        payload["volcano_plot_href"] = _trait_mr_plot_href("volcano", request)
-        payload["heatmap_plot_href"] = _trait_mr_plot_href("heatmap", request)
-        payload["robustness_plot_href"] = payload["heatmap_plot_href"]
-        payload["excel_href"] = f"/api/trait-mr/export.xlsx?{_trait_mr_query_string(request)}"
-        payload["csv_href"] = f"/api/trait-mr/export.csv?{_trait_mr_query_string(request)}"
-        return payload
+        return _run_trait_mr_query(request)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/trait-mr/query-async")
+def start_trait_mr_query_job(request: TraitMRQueryRequest):
+    return _start_query_job("trait-mr", lambda: _run_trait_mr_query(request))
+
+
+@app.get("/api/query-jobs/{job_id}")
+def get_query_job(job_id: str):
+    return _query_job_payload(job_id)
+
+
+def _run_mr_query(request: MRQueryRequest) -> dict:
+    payload = _catalog().query_dataset(
+        request.dataset_id,
+        request.significance_mode,
+        request.significance_threshold,
+        request.methods,
+    )
+    payload["forest_plot_href"] = _mr_plot_href("forest", request)
+    payload["volcano_plot_href"] = _mr_plot_href("volcano", request)
+    payload["heatmap_plot_href"] = _mr_plot_href("heatmap", request)
+    payload["robustness_plot_href"] = payload["heatmap_plot_href"]
+    payload["excel_href"] = f"/api/mr/export.xlsx?{_mr_query_string(request)}"
+    payload["csv_href"] = f"/api/mr/export.csv?{_mr_query_string(request)}"
+    return payload
+
+
+def _run_browse_query(request: BrowseMRQueryRequest) -> dict:
+    payload = _catalog().query_gene_across_datasets(
+        request.gene,
+        _browse_dataset_scope(request.dataset_id, request.dataset_ids),
+        request.significance_mode,
+        request.significance_threshold,
+        request.methods,
+    )
+    payload["forest_plot_href"] = _browse_plot_href("forest", request)
+    payload["heatmap_plot_href"] = _browse_plot_href("heatmap", request)
+    payload["excel_href"] = f"/api/browse/export.xlsx?{_browse_query_string(request)}"
+    payload["csv_href"] = f"/api/browse/export.csv?{_browse_query_string(request)}"
+    return payload
+
+
+def _run_trait_mr_query(request: TraitMRQueryRequest) -> dict:
+    payload = _trait_catalog().query_dataset(
+        request.dataset_id,
+        request.significance_mode,
+        request.significance_threshold,
+        request.methods,
+        iv_strength=request.iv_strength,
+    )
+    payload["forest_plot_href"] = _trait_mr_plot_href("forest", request)
+    payload["volcano_plot_href"] = _trait_mr_plot_href("volcano", request)
+    payload["heatmap_plot_href"] = _trait_mr_plot_href("heatmap", request)
+    payload["robustness_plot_href"] = payload["heatmap_plot_href"]
+    payload["excel_href"] = f"/api/trait-mr/export.xlsx?{_trait_mr_query_string(request)}"
+    payload["csv_href"] = f"/api/trait-mr/export.csv?{_trait_mr_query_string(request)}"
+    return payload
 
 
 @app.get("/api/mr/plots/{plot_type}.{fmt}")
@@ -371,7 +569,7 @@ def mr_plot(
     width: Optional[int] = Query(None),
     height: Optional[int] = Query(None),
 ):
-    if fmt not in {"png", "pdf"}:
+    if fmt not in {"png", "pdf", "webp"}:
         raise HTTPException(status_code=404, detail=f"Unsupported plot format: {fmt}")
 
     if plot_type == "forest":
@@ -405,14 +603,15 @@ def mr_plot(
         )
         frame = pd.DataFrame(query["rows"])
         selected_genes = [gene.strip() for gene in (genes or "").split(",") if gene.strip()]
-        if plot_type == "robustness" and fmt == "png" and not selected_genes:
+        if plot_type == "robustness" and fmt in {"png", "webp"} and not selected_genes:
             payload = render_mr_robustness_png(frame, width=width or 1200, height=height or 900)
         else:
             renderer = render_mr_heatmap_pdf if fmt == "pdf" else render_mr_heatmap_png
             payload = renderer(frame, width=width or 1200, height=height or 900, genes=selected_genes or None)
     else:
         raise HTTPException(status_code=404, detail=f"Unknown plot type: {plot_type}")
-    media_type = "application/pdf" if fmt == "pdf" else "image/png"
+    payload = _maybe_webp_payload(payload, fmt)
+    media_type = _image_media_type(fmt)
     return Response(content=payload, media_type=media_type)
 
 
@@ -429,7 +628,7 @@ def browse_plot(
     width: Optional[int] = Query(None),
     height: Optional[int] = Query(None),
 ):
-    if fmt not in {"png", "pdf"}:
+    if fmt not in {"png", "pdf", "webp"}:
         raise HTTPException(status_code=404, detail=f"Unsupported plot format: {fmt}")
 
     query = _catalog().query_gene_across_datasets(
@@ -451,7 +650,8 @@ def browse_plot(
         payload = renderer(frame, width=width or 1600, height=height or 1180, genes=plot_labels, limit=plot_limit)
     else:
         raise HTTPException(status_code=404, detail=f"Unknown plot type: {plot_type}")
-    media_type = "application/pdf" if fmt == "pdf" else "image/png"
+    payload = _maybe_webp_payload(payload, fmt)
+    media_type = _image_media_type(fmt)
     return Response(content=payload, media_type=media_type)
 
 
@@ -469,7 +669,7 @@ def trait_mr_plot(
     width: Optional[int] = Query(None),
     height: Optional[int] = Query(None),
 ):
-    if fmt not in {"png", "pdf"}:
+    if fmt not in {"png", "pdf", "webp"}:
         raise HTTPException(status_code=404, detail=f"Unsupported plot format: {fmt}")
 
     query = _trait_catalog().query_dataset(
@@ -498,7 +698,8 @@ def trait_mr_plot(
             payload = renderer(frame, width=width or 1200, height=height or 900, genes=selected or None)
     else:
         raise HTTPException(status_code=404, detail=f"Unknown plot type: {plot_type}")
-    media_type = "application/pdf" if fmt == "pdf" else "image/png"
+    payload = _maybe_webp_payload(payload, fmt)
+    media_type = _image_media_type(fmt)
     return Response(content=payload, media_type=media_type)
 
 
@@ -672,6 +873,111 @@ def export_trait_mr_csv(
     )
 
 
+@app.get("/api/mr/export.md")
+def export_mr_ai_markdown(
+    dataset_id: str = Query(...),
+    gene: str = Query(...),
+    significance_mode: str = Query("none"),
+    significance_threshold: Optional[float] = Query(None),
+    methods: str = Query("ALL"),
+    organ: Optional[List[str]] = Query(None),
+    status: Optional[str] = Query(None),
+    celltype: Optional[List[str]] = Query(None),
+):
+    request = {
+        "dataset_id": dataset_id,
+        "gene": gene,
+        "significance_mode": significance_mode,
+        "significance_threshold": significance_threshold,
+        "methods": methods.split(","),
+        "organ": organ or [],
+        "status": status or "",
+        "celltype": celltype or [],
+    }
+    query = _catalog().query_dataset(dataset_id, significance_mode, significance_threshold, methods.split(","))
+    gene_upper = gene.strip().upper()
+    gene_rows = [row for row in query.get("rows", []) if str(row.get("gene") or "").strip().upper() == gene_upper]
+    values = build_eqtl_single_cell_values(
+        request=request,
+        query=query,
+        gene=gene.strip(),
+        gene_rows=gene_rows,
+        expression_summary=_gene_expression_summary(gene),
+        source_url="/static/eqtl.html",
+    )
+    markdown = render_template(_ai_template_path("eqtl_single_cell_ai_report_template.md"), values)
+    return _markdown_response(markdown, f"NEN-MRdb_eqtl_single_cell_{_safe_download_token(gene)}.md")
+
+
+@app.get("/api/browse/export.md")
+def export_browse_ai_markdown(
+    gene: str = Query(...),
+    dataset_id: str = Query("all"),
+    dataset_ids: str = Query(""),
+    significance_mode: str = Query("none"),
+    significance_threshold: Optional[float] = Query(None),
+    methods: str = Query("ALL"),
+    organ: Optional[List[str]] = Query(None),
+    status: Optional[str] = Query(None),
+    celltype: Optional[List[str]] = Query(None),
+):
+    selected_dataset_ids = dataset_ids.split(",") if dataset_ids else []
+    request = {
+        "gene": gene,
+        "dataset_id": dataset_id,
+        "dataset_ids": selected_dataset_ids,
+        "significance_mode": significance_mode,
+        "significance_threshold": significance_threshold,
+        "methods": methods.split(","),
+        "organ": organ or [],
+        "status": status or "",
+        "celltype": celltype or [],
+    }
+    query = _catalog().query_gene_across_datasets(
+        gene,
+        _browse_dataset_scope(dataset_id, selected_dataset_ids),
+        significance_mode,
+        significance_threshold,
+        methods.split(","),
+    )
+    values = build_gene_browse_values(
+        request=request,
+        query=query,
+        expression_summary=_gene_expression_summary(gene),
+        source_url="/static/browse.html",
+    )
+    markdown = render_template(_ai_template_path("gene_browse_ai_report_template.md"), values)
+    return _markdown_response(markdown, f"NEN-MRdb_gene_browse_{_safe_download_token(gene)}.md")
+
+
+@app.get("/api/trait-mr/export.md")
+def export_trait_mr_ai_markdown(
+    dataset_id: str = Query(...),
+    iv_strength: str = Query("-6"),
+    significance_mode: str = Query("none"),
+    significance_threshold: Optional[float] = Query(None),
+    methods: str = Query("ALL"),
+):
+    request = {
+        "dataset_id": dataset_id,
+        "iv_strength": iv_strength,
+        "significance_mode": significance_mode,
+        "significance_threshold": significance_threshold,
+        "methods": methods.split(","),
+    }
+    query = _trait_catalog().query_dataset(
+        dataset_id,
+        significance_mode,
+        significance_threshold,
+        methods.split(","),
+        iv_strength=iv_strength,
+    )
+    values = build_trait_mr_values(request=request, query=query, source_url="/static/trait-mr.html")
+    report_scope = values.get("trait_scope_name") or dataset_id
+    markdown = render_template(_ai_template_path("bidirectional_mr_ai_report_template.md"), values)
+    return _markdown_response(markdown, f"NEN-MRdb_bidirectional_mr_{_safe_download_token(report_scope)}.md")
+
+
 @app.get("/api/gene/{gene}/context")
 def gene_context(gene: str, dataset_id: str = Query(...)):
     atlas = _atlas()
@@ -709,7 +1015,7 @@ def gene_plot(
     status: Optional[str] = Query(None),
     celltype: Optional[List[str]] = Query(None),
 ):
-    if fmt not in {"png", "pdf"}:
+    if fmt not in {"png", "pdf", "webp"}:
         raise HTTPException(status_code=404, detail=f"Unsupported plot format: {fmt}")
     atlas = _atlas()
     frame = _build_gene_plot_frame(atlas, gene)
@@ -724,7 +1030,7 @@ def gene_plot(
         status=status,
         celltype=celltype_values,
     )
-    media_type = "application/pdf" if fmt == "pdf" else "image/png"
+    media_type = _image_media_type(fmt)
     return Response(content=payload, media_type=media_type)
 
 
@@ -1221,7 +1527,11 @@ def _render_gene_plot(
         payload = render_single_cell_status_compare_figure(frame.loc[mask].copy(), gene=gene, fmt=render_fmt)
     else:
         raise HTTPException(status_code=404, detail=f"Unknown plot name: {plot_name}")
-    return payload if fmt == "png" else png_to_pdf_bytes(payload)
+    if fmt == "pdf":
+        return png_to_pdf_bytes(payload)
+    if fmt == "webp":
+        return _png_to_webp_bytes(payload)
+    return payload
 
 
 def _mr_plot_href(plot_type: str, request: MRQueryRequest) -> str:
