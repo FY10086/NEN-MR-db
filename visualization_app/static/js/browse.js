@@ -3,6 +3,7 @@ const FOREST_PLOT_WIDTH = 1800;
 const FOREST_PLOT_HEIGHT = 1320;
 const HEATMAP_PLOT_WIDTH = 1600;
 const HEATMAP_PLOT_HEIGHT = 1180;
+const QUERY_SESSION_KEY = "nen-mrdb:browse-query-job";
 const hasGsap = typeof window.gsap !== "undefined";
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const shouldAnimate = hasGsap && !prefersReducedMotion;
@@ -45,6 +46,16 @@ const api = {
             body: JSON.stringify(payload),
         });
     },
+    async startQuery(payload) {
+        return fetchJson("/api/browse/query-async", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(payload),
+        });
+    },
+    async getQueryJob(jobId) {
+        return fetchJson(`/api/query-jobs/${encodeURIComponent(jobId)}`);
+    },
     async getGeneContext(gene, datasetId) {
         return fetchJson(`/api/gene/${encodeURIComponent(gene)}/context?dataset_id=${encodeURIComponent(datasetId)}`);
     },
@@ -58,6 +69,87 @@ function fetchJson(url, options = {}) {
         }
         return response.json();
     });
+}
+
+function sleep(ms) {
+    return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function saveQuerySnapshot(snapshot) {
+    try {
+        sessionStorage.setItem(QUERY_SESSION_KEY, JSON.stringify(snapshot));
+    } catch (error) {
+        console.warn("Unable to persist query snapshot", error);
+    }
+}
+
+function readQuerySnapshot() {
+    try {
+        return JSON.parse(sessionStorage.getItem(QUERY_SESSION_KEY) || "null");
+    } catch (error) {
+        return null;
+    }
+}
+
+async function restoreQuerySnapshot() {
+    const snapshot = readQuerySnapshot();
+    if (!snapshot?.query) {
+        return;
+    }
+    state.query = snapshot.query;
+    syncGeneInputs(snapshot.query.gene || "");
+    if (snapshot.query.dataset_ids?.length) {
+        state.selectedDatasetIds = [...snapshot.query.dataset_ids];
+    } else if (snapshot.query.dataset_id && snapshot.query.dataset_id !== "all") {
+        state.selectedDatasetIds = [snapshot.query.dataset_id];
+    } else {
+        state.selectedDatasetIds = state.datasets.map((dataset) => dataset.dataset_id);
+    }
+    renderDatasetCatalog();
+    if (snapshot.status === "succeeded" && snapshot.result) {
+        state.result = snapshot.result;
+        state.page = 1;
+        await loadGeneContext();
+        renderResultView();
+        syncSidebarSnapshot();
+        showView("results");
+        return;
+    }
+    if (snapshot.job_id && ["queued", "running"].includes(snapshot.status)) {
+        state.loadingQuery = true;
+        setQueryBusy(true);
+        showToast("Restored a running browse query.");
+        try {
+            await pollQueryJob(snapshot.job_id, snapshot.query);
+        } catch (error) {
+            showToast(`Browse query failed: ${error.message}`);
+            state.loadingQuery = false;
+            setQueryBusy(false);
+        }
+    }
+}
+
+async function pollQueryJob(jobId, payload) {
+    while (true) {
+        const job = await api.getQueryJob(jobId);
+        saveQuerySnapshot({status: job.status, job_id: jobId, query: payload, result: job.result || null});
+        if (job.status === "succeeded") {
+            state.query = payload;
+            state.result = job.result;
+            state.page = 1;
+            await loadGeneContext();
+            renderResultView();
+            syncSidebarSnapshot();
+            showView("results");
+            state.loadingQuery = false;
+            setQueryBusy(false);
+            return;
+        }
+        if (job.status === "failed") {
+            throw new Error(job.error || "Query job failed.");
+        }
+        await sleep(1200);
+    }
 }
 
 async function init() {
@@ -82,6 +174,7 @@ async function init() {
         toggleThresholdState();
         syncSidebarSnapshot();
         showView("landing");
+        await restoreQuerySnapshot();
     } catch (error) {
         showToast(`Initialization failed: ${error.message}`);
     }
@@ -90,7 +183,7 @@ async function init() {
 function bindEvents() {
     document.getElementById("nav-landing").addEventListener("click", () => showView("landing"));
     document.getElementById("nav-results").addEventListener("click", () => navigateRail("results"));
-    document.getElementById("nav-single-cell").addEventListener("click", () => navigateRail("single-cell"));
+    document.getElementById("nav-gene").addEventListener("click", () => navigateRail("single-cell"));
     document.getElementById("run-query").addEventListener("click", runQuery);
     document.getElementById("results-run-query").addEventListener("click", runQuery);
     document.getElementById("dataset-select-all").addEventListener("click", selectAllDatasets);
@@ -265,17 +358,18 @@ async function runQuery() {
         state.loadingQuery = true;
         setQueryBusy(true);
         state.query = payload;
-        state.result = await api.runQuery(payload);
-        state.page = 1;
-        await loadGeneContext();
-        renderResultView();
-        syncSidebarSnapshot();
-        showView("results");
+        const job = await api.startQuery(payload);
+        saveQuerySnapshot({status: job.status, job_id: job.job_id, query: payload, result: null});
+        await pollQueryJob(job.job_id, payload);
     } catch (error) {
         showToast(`Browse query failed: ${error.message}`);
-    } finally {
+        saveQuerySnapshot({status: "failed", query: payload, error: error.message});
         state.loadingQuery = false;
         setQueryBusy(false);
+    } finally {
+        if (!state.loadingQuery) {
+            setQueryBusy(false);
+        }
     }
 }
 
@@ -310,6 +404,7 @@ function renderResultView() {
     document.getElementById("summary-dataset-count").textContent = String(datasetCount);
     setDownloadLink("result-csv-download", state.result.csv_href, "browse_mr_results.csv");
     setDownloadLink("result-excel-download", state.result.excel_href, "browse_mr_results.xlsx");
+    updateAiReportDownloadLink();
     renderTablePage();
     syncResultFigures();
     renderGenePanel();
@@ -366,12 +461,14 @@ function changePage(delta) {
 
 function syncResultFigures() {
     refreshImageVersion();
+    const forestWebp = buildBrowsePlotUrl("forest", "webp");
+    const heatmapWebp = buildBrowsePlotUrl("heatmap", "webp");
     const forestPng = buildBrowsePlotUrl("forest", "png");
     const heatmapPng = buildBrowsePlotUrl("heatmap", "png");
-    setImageLink("mr-forest-image", forestPng, state.imageVersion);
+    setImageLink("mr-forest-image", forestWebp, state.imageVersion);
     setDownloadLink("forest-download-png", forestPng, "browse_forest.png");
     setDownloadLink("forest-download-pdf", buildBrowsePlotUrl("forest", "pdf"), "browse_forest.pdf");
-    setImageLink("mr-heatmap-image", heatmapPng, state.imageVersion);
+    setImageLink("mr-heatmap-image", heatmapWebp, state.imageVersion);
     setDownloadLink("heatmap-download-png", heatmapPng, "browse_heatmap.png");
     setDownloadLink("heatmap-download-pdf", buildBrowsePlotUrl("heatmap", "pdf"), "browse_heatmap.pdf");
 }
@@ -535,6 +632,7 @@ function applyGeneFilterGroup(kind) {
 }
 
 function updateGeneImages() {
+    updateAiReportDownloadLink();
     if (!state.geneContext?.gene_available) {
         state.geneImageRunId += 1;
         clearGeneImages();
@@ -559,9 +657,10 @@ function prepareGenePlotAsset(base, plotName, imageId, params) {
     const assetBase = `${base}/plots/${plotName}`;
     const query = params.toString();
     const pngHref = `${assetBase}.png?${query}`;
+    const webpHref = `${assetBase}.webp?${query}`;
     setDownloadLink(`${imageId.replace("-image", "")}-download-png`, pngHref, `${state.query.gene}_${plotName}.png`);
     setDownloadLink(`${imageId.replace("-image", "")}-download-pdf`, `${assetBase}.pdf?${query}`, `${state.query.gene}_${plotName}.pdf`);
-    return {imageId, src: pngHref};
+    return {imageId, src: webpHref};
 }
 
 function appendGeneMultiParams(params, key, values, emptyFallback) {
@@ -629,10 +728,10 @@ function navigateRail(targetView) {
 }
 
 function updateRail() {
-    const active = state.view === "landing" ? "nav-landing" : state.view === "single-cell" ? "nav-single-cell" : "nav-results";
-    ["nav-landing", "nav-results", "nav-single-cell"].forEach((id) => document.getElementById(id).classList.toggle("active", id === active));
+    const active = state.view === "landing" ? "nav-landing" : state.view === "single-cell" ? "nav-gene" : "nav-results";
+    ["nav-landing", "nav-results", "nav-gene"].forEach((id) => document.getElementById(id).classList.toggle("active", id === active));
     document.getElementById("nav-results").disabled = !state.result;
-    document.getElementById("nav-single-cell").disabled = !state.result;
+    document.getElementById("nav-gene").disabled = !state.result;
 }
 
 function setQueryBusy(busy) {
@@ -708,6 +807,39 @@ function setImageLink(imageId, src, version = state.imageVersion, onComplete = n
     image.src = bust;
     image.dataset.fullsrc = bust;
     if (image.complete && image.naturalWidth > 0) image.onload();
+}
+
+
+function updateAiReportDownloadLink() {
+    if (!state.query?.gene) {
+        return;
+    }
+    const params = new URLSearchParams({
+        gene: state.query.gene,
+        dataset_id: state.query.dataset_id || "all",
+        significance_mode: state.query.significance_mode,
+        methods: state.query.methods.join(","),
+    });
+    if (state.query.dataset_ids?.length) {
+        params.set("dataset_ids", state.query.dataset_ids.join(","));
+    }
+    if (state.query.significance_threshold !== null && state.query.significance_threshold !== undefined && state.query.significance_threshold !== "") {
+        params.set("significance_threshold", String(state.query.significance_threshold));
+    }
+    appendGeneMultiParams(params, "organ", state.geneFilters.organs, "ALL");
+    if (state.geneFilters.status) {
+        params.set("status", state.geneFilters.status);
+    }
+    appendGeneMultiParams(params, "celltype", state.geneFilters.celltypes, "");
+    setDownloadLink(
+        "ai-report-download",
+        `/api/browse/export.md?${params.toString()}`,
+        `NEN-MRdb_gene_browse_${safeFilenameToken(state.query.gene)}.md`,
+    );
+}
+
+function safeFilenameToken(value) {
+    return String(value || "query").replace(/[^A-Za-z0-9_.-]+/g, "_").replace(/^_+|_+$/g, "") || "query";
 }
 
 function setDownloadLink(linkId, href, filename) {

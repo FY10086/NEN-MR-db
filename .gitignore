@@ -1,8 +1,19 @@
 runtime/
 tests/__pycache__/
+**/__pycache__/
+.pytest_cache/
 *.pyc
 node_modules/
+visualization_app/logs/
+*.bak-*
+visualization_app/static/images/help/**/*.webp
 
 # Local data / reference repos kept outside the main tracked app
 cellxgene/
 reference--cellxgene/
+
+# Local design/source materials. Publish finalized web assets under
+# visualization_app/static/images/ instead.
+素材/home/
+素材/新建文件夹/
+素材/sample.png

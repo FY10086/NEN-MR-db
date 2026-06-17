@@ -7,6 +7,7 @@ const FOREST_PLOT_WIDTH = 2200;
 const FOREST_PLOT_HEIGHT = 1600;
 const HEATMAP_PLOT_WIDTH = 2200;
 const HEATMAP_PLOT_HEIGHT = 1600;
+const QUERY_SESSION_KEY = "nen-mrdb:trait-mr-query-job";
 const hasGsap = typeof window.gsap !== "undefined";
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const shouldAnimate = hasGsap && !prefersReducedMotion;
@@ -46,6 +47,16 @@ const api = {
             body: JSON.stringify(payload),
         });
     },
+    async startQuery(payload) {
+        return fetchJson("/api/trait-mr/query-async", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(payload),
+        });
+    },
+    async getQueryJob(jobId) {
+        return fetchJson(`/api/query-jobs/${encodeURIComponent(jobId)}`);
+    },
 };
 
 function fetchJson(url, options = {}) {
@@ -56,6 +67,76 @@ function fetchJson(url, options = {}) {
         }
         return response.json();
     });
+}
+
+function sleep(ms) {
+    return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function saveQuerySnapshot(snapshot) {
+    try {
+        sessionStorage.setItem(QUERY_SESSION_KEY, JSON.stringify(snapshot));
+    } catch (error) {
+        console.warn("Unable to persist query snapshot", error);
+    }
+}
+
+function readQuerySnapshot() {
+    try {
+        return JSON.parse(sessionStorage.getItem(QUERY_SESSION_KEY) || "null");
+    } catch (error) {
+        return null;
+    }
+}
+
+async function restoreQuerySnapshot() {
+    const snapshot = readQuerySnapshot();
+    if (!snapshot?.query) {
+        return;
+    }
+    state.query = snapshot.query;
+    if (snapshot.status === "succeeded" && snapshot.result) {
+        state.result = snapshot.result;
+        state.page = 1;
+        renderResultView();
+        syncSidebarSnapshot();
+        showView("results");
+        return;
+    }
+    if (snapshot.job_id && ["queued", "running"].includes(snapshot.status)) {
+        state.loadingQuery = true;
+        setQueryBusy(true);
+        showToast("Restored a running trait MR query.");
+        try {
+            await pollQueryJob(snapshot.job_id, snapshot.query);
+        } catch (error) {
+            showToast(`Trait MR query failed: ${error.message}`);
+            state.loadingQuery = false;
+            setQueryBusy(false);
+        }
+    }
+}
+
+async function pollQueryJob(jobId, payload) {
+    while (true) {
+        const job = await api.getQueryJob(jobId);
+        saveQuerySnapshot({status: job.status, job_id: jobId, query: payload, result: job.result || null});
+        if (job.status === "succeeded") {
+            state.query = payload;
+            state.result = job.result;
+            state.page = 1;
+            renderResultView();
+            syncSidebarSnapshot();
+            showView("results");
+            state.loadingQuery = false;
+            setQueryBusy(false);
+            return;
+        }
+        if (job.status === "failed") {
+            throw new Error(job.error || "Query job failed.");
+        }
+        await sleep(1200);
+    }
 }
 
 async function init() {
@@ -83,6 +164,7 @@ async function init() {
         toggleThresholdState();
         syncSidebarSnapshot();
         showView("landing");
+        await restoreQuerySnapshot();
     } catch (error) {
         showToast(`Initialization failed: ${error.message}`);
     }
@@ -321,21 +403,23 @@ function collectQueryPayload() {
 }
 
 async function runQuery() {
+    const payload = collectQueryPayload();
     try {
         state.loadingQuery = true;
         setQueryBusy(true);
-        const payload = collectQueryPayload();
         state.query = payload;
-        state.result = await api.runQuery(payload);
-        state.page = 1;
-        renderResultView();
-        syncSidebarSnapshot();
-        showView("results");
+        const job = await api.startQuery(payload);
+        saveQuerySnapshot({status: job.status, job_id: job.job_id, query: payload, result: null});
+        await pollQueryJob(job.job_id, payload);
     } catch (error) {
         showToast(`Trait MR query failed: ${error.message}`);
-    } finally {
+        saveQuerySnapshot({status: "failed", query: payload, error: error.message});
         state.loadingQuery = false;
         setQueryBusy(false);
+    } finally {
+        if (!state.loadingQuery) {
+            setQueryBusy(false);
+        }
     }
 }
 
@@ -348,6 +432,7 @@ function renderResultView() {
     document.getElementById("summary-threshold").textContent = formatThresholdLabel();
     setDownloadLink("result-csv-download", state.result.csv_href, "trait_mr_results.csv");
     setDownloadLink("result-excel-download", state.result.excel_href, "trait_mr_results.xlsx");
+    updateAiReportDownloadLink();
     resetForestSelectionFromResults();
     renderTablePage();
 }
@@ -558,9 +643,10 @@ function syncResultFigures() {
 function syncForestPlot() {
     const isCustom = state.forestSelection.mode === "custom";
     const features = isCustom ? state.forestSelection.genes : state.forestSelection.defaultGenes;
-    const href = buildPlotUrl("forest", "png", {genes: features});
-    setImageLink("mr-forest-image", href, state.imageVersion);
-    setDownloadLink("forest-download-png", href, "trait_mr_forest.png");
+    const imageHref = buildPlotUrl("forest", "webp", {genes: features});
+    const pngHref = buildPlotUrl("forest", "png", {genes: features});
+    setImageLink("mr-forest-image", imageHref, state.imageVersion);
+    setDownloadLink("forest-download-png", pngHref, "trait_mr_forest.png");
     setDownloadLink("forest-download-pdf", buildPlotUrl("forest", "pdf", {genes: features}), "trait_mr_forest.pdf");
     renderForestSelectionSummary(features);
 }
@@ -577,9 +663,10 @@ function renderForestSelectionSummary(features) {
 function syncHeatmapPlot() {
     const isCustom = state.forestSelection.mode === "custom";
     const features = isCustom ? state.forestSelection.genes : state.forestSelection.defaultGenes;
-    const href = buildPlotUrl("heatmap", "png", {genes: features});
-    setImageLink("mr-heatmap-image", href, state.imageVersion);
-    setDownloadLink("heatmap-download-png", href, "trait_mr_heatmap.png");
+    const imageHref = buildPlotUrl("heatmap", "webp", {genes: features});
+    const pngHref = buildPlotUrl("heatmap", "png", {genes: features});
+    setImageLink("mr-heatmap-image", imageHref, state.imageVersion);
+    setDownloadLink("heatmap-download-png", pngHref, "trait_mr_heatmap.png");
     setDownloadLink("heatmap-download-pdf", buildPlotUrl("heatmap", "pdf", {genes: features}), "trait_mr_heatmap.pdf");
     renderHeatmapSelectionSummary(features);
 }
@@ -595,9 +682,10 @@ function renderHeatmapSelectionSummary(features) {
 
 function syncVolcanoPlot() {
     const features = state.volcanoSelection.genes;
-    const href = buildPlotUrl("volcano", "png", {highlightGenes: features});
-    setImageLink("mr-volcano-image", href, state.imageVersion);
-    setDownloadLink("volcano-download-png", href, "trait_mr_volcano.png");
+    const imageHref = buildPlotUrl("volcano", "webp", {highlightGenes: features});
+    const pngHref = buildPlotUrl("volcano", "png", {highlightGenes: features});
+    setImageLink("mr-volcano-image", imageHref, state.imageVersion);
+    setDownloadLink("volcano-download-png", pngHref, "trait_mr_volcano.png");
     setDownloadLink("volcano-download-pdf", buildPlotUrl("volcano", "pdf", {highlightGenes: features}), "trait_mr_volcano.pdf");
     renderVolcanoSelectionSummary(features);
 }
@@ -685,6 +773,31 @@ function setImageLink(imageId, src, version) {
     if (image.complete && image.naturalWidth > 0) {
         image.onload();
     }
+}
+
+
+function updateAiReportDownloadLink() {
+    if (!state.query) {
+        return;
+    }
+    const params = new URLSearchParams({
+        dataset_id: state.query.dataset_id,
+        iv_strength: state.query.iv_strength,
+        significance_mode: state.query.significance_mode,
+        methods: state.query.methods.join(","),
+    });
+    if (state.query.significance_threshold !== null && state.query.significance_threshold !== undefined && state.query.significance_threshold !== "") {
+        params.set("significance_threshold", String(state.query.significance_threshold));
+    }
+    setDownloadLink(
+        "ai-report-download",
+        `/api/trait-mr/export.md?${params.toString()}`,
+        `NEN-MRdb_bidirectional_mr_${safeFilenameToken(state.query.dataset_id)}.md`,
+    );
+}
+
+function safeFilenameToken(value) {
+    return String(value || "query").replace(/[^A-Za-z0-9_.-]+/g, "_").replace(/^_+|_+$/g, "") || "query";
 }
 
 function setDownloadLink(linkId, href, filename) {

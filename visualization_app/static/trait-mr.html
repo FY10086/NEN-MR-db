@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bidirectional MR | NEN-MRdb</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=20260528a">
+    <link rel="stylesheet" href="/static/css/style.css?v=20260609d">
     <script>
         (function () {
             try {
@@ -34,6 +34,7 @@
                     <a class="portal-nav-link" href="/static/browse.html">Gene browse</a>
                     <a class="portal-nav-link is-active" href="/static/trait-mr.html" aria-current="page">Bidirectional MR</a>
                     <a class="portal-nav-link" href="/static/download.html">Download</a>
+                    <a class="portal-nav-link" href="/static/help.html">Help</a>
                     <a class="portal-nav-link" href="/static/about.html">About me</a>
                 </nav>
                 <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Dark</button>
@@ -44,7 +45,7 @@
     <div class="app-shell">
         <aside class="sidebar">
             <div class="sidebar-inner">
-                <nav class="view-rail" aria-label="Workflow">
+                <nav class="view-rail view-rail-two-step" aria-label="Workflow">
                     <button id="nav-landing" class="rail-chip active" type="button">Search</button>
                     <button id="nav-results" class="rail-chip" type="button" disabled>Results</button>
                 </nav>
@@ -166,6 +167,7 @@
                         <button id="back-to-search" class="ghost-btn" type="button">Back To Search</button>
                         <a id="result-csv-download" class="ghost-btn" href="#" download>Download CSV</a>
                         <a id="result-excel-download" class="ghost-btn" href="#" download>Download Excel</a>
+                        <a id="ai-report-download" class="ghost-btn" href="#" download>Export AI report (.md)</a>
                     </div>
                 </header>
 
@@ -381,7 +383,7 @@
     </div>
 
     <script src="/static/vendor/gsap.min.js?v=20260411b"></script>
-    <script src="/static/js/theme.js?v=20260411b"></script>
-    <script src="/static/js/trait-mr.js?v=20260527e"></script>
+    <script src="/static/js/theme.js?v=20260604h"></script>
+    <script src="/static/js/trait-mr.js?v=20260614-md"></script>
 </body>
 </html>

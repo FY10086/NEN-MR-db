@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>scMR Viewer</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=20260509c">
+    <link rel="stylesheet" href="/static/css/style.css?v=20260609d">
     <script>
         (function () {
             try {
@@ -34,6 +34,7 @@
                     <a class="portal-nav-link" href="/static/browse.html">Gene browse</a>
                     <a class="portal-nav-link" href="/static/trait-mr.html">Bidirectional MR</a>
                     <a class="portal-nav-link" href="/static/download.html">Download</a>
+                    <a class="portal-nav-link" href="/static/help.html">Help</a>
                     <a class="portal-nav-link" href="/static/about.html">About me</a>
                 </nav>
                 <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Dark</button>
@@ -47,7 +48,7 @@
                 <nav class="view-rail" aria-label="Workflow">
                     <button id="nav-landing" class="rail-chip active" type="button">Search</button>
                     <button id="nav-results" class="rail-chip" type="button" disabled>Results</button>
-                    <button id="nav-gene" class="rail-chip" type="button" disabled>Gene</button>
+                    <button id="nav-gene" class="rail-chip" type="button" disabled>Single-cell</button>
                 </nav>
 
                 <section class="sidebar-panel query-panel">
@@ -371,6 +372,7 @@
                     </div>
                     <div class="workspace-actions">
                         <button id="back-to-results" class="ghost-btn" type="button">Back To Results</button>
+                        <a id="ai-report-download" class="ghost-btn" href="#" download>Export AI report (.md)</a>
                     </div>
                 </header>
 
@@ -593,8 +595,8 @@
             <p id="lightbox-caption" class="lightbox-caption"></p>
         </div>
     </div>
-    <script src="/static/js/theme.js?v=20260411b"></script>
+    <script src="/static/js/theme.js?v=20260604h"></script>
     <script src="/static/vendor/gsap.min.js?v=20260410a"></script>
-    <script src="/static/js/app.js?v=20260509c"></script>
+    <script src="/static/js/app.js?v=20260614-md"></script>
 </body>
 </html>
