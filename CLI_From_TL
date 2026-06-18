@@ -8,8 +8,13 @@
 4. 页面风格必须贴近当前项目已经实现的视觉语言，不要做成新的设计体系。
 
 本轮迭代目标：
-修改Browse页面 
-1 在run之后的结果页面，也就是Browse Results的界面，我希望基因选择和数据集选择和刚进入browse界面是一样的，都展示在主页面进行调整而不是侧边栏
-2 我在这里和eQTL & SC的地方加载的数据应该是/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad这个，然后右下角的第六张图用的应该是 status列，里面结果是肿瘤和非肿瘤的二分类，这里为什么是多分类看上去用了group
+Help 页面
+
+1 我更改了几张图，命名没变，适配一下，包括 MR/visualization/素材/新建文件夹/browse/1.png ； /home/charles/MR/visualization/素材/新建文件夹/eQTL/1.png ；/home/charles/MR/visualization/素材/新建文件夹/双病/1.png
+
+
+
+
+
 
 
