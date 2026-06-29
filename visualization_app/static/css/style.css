@@ -3553,7 +3553,7 @@ body.trait-mr-page .trait-dataset-card:hover {
     box-shadow: 0 18px 34px rgba(38, 78, 65, 0.14);
 }
 
-body.trait-mr-page .trait-dataset-card.active {
+html[data-theme="light"] body.trait-mr-page .trait-dataset-card.active {
     background:
         radial-gradient(circle at 18% 12%, rgba(var(--dataset-accent-rgb), 0.22), transparent 48%),
         linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(239, 248, 244, 0.96));
