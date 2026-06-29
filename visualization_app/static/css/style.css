@@ -4205,6 +4205,27 @@ html[data-theme="light"] body.trait-mr-page .trait-card-footer-actions .dataset-
     color: var(--text-soft) !important;
 }
 
+/* Trait MR dark unselected chip contrast correction - 2026-06-29 */
+html[data-theme="dark"] body.trait-mr-page .trait-card-footer-actions .dataset-chip.trait-source-chip {
+    background: rgba(255, 255, 255, 0.045) !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    color: rgba(218, 232, 228, 0.84) !important;
+}
+
+html[data-theme="dark"] body.trait-mr-page .trait-card-footer-actions .dataset-chip.trait-raw-chip {
+    background: rgba(255, 255, 255, 0.055) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    color: rgba(230, 242, 238, 0.90) !important;
+    box-shadow: none !important;
+}
+
+html[data-theme="dark"] body.trait-mr-page .dataset-footer .meta-chip.is-idle {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.055) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    color: rgba(232, 244, 240, 0.90) !important;
+}
+
 /* Trait MR results compact review layout - 2026-05-28 */
 body.trait-mr-page .trait-results-hero {
     grid-template-columns: minmax(0, 1fr) auto;
