@@ -8,6 +8,8 @@ const FOREST_PLOT_HEIGHT = 1600;
 const HEATMAP_PLOT_WIDTH = 2200;
 const HEATMAP_PLOT_HEIGHT = 1600;
 const QUERY_SESSION_KEY = "nen-mrdb:trait-mr-query-job";
+const PLOT_JOB_SESSION_KEY = "nen-mrdb:plot-jobs:v1";
+const PLOT_JOB_SESSION_TTL_MS = 23 * 60 * 60 * 1000;
 const hasGsap = typeof window.gsap !== "undefined";
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const shouldAnimate = hasGsap && !prefersReducedMotion;
@@ -30,6 +32,11 @@ const state = {
     volcanoSelection: {
         genes: [],
         missing: [],
+    },
+    aiChat: {
+        contextKey: "",
+        messages: [],
+        loading: false,
     },
 };
 
@@ -57,6 +64,26 @@ const api = {
     async getQueryJob(jobId) {
         return fetchJson(`/api/query-jobs/${encodeURIComponent(jobId)}`);
     },
+    async getQueryJobResult(jobId) {
+        return fetchJson(`/api/query-jobs/${encodeURIComponent(jobId)}/result`, {cache: "force-cache"});
+    },
+    async startPlotJob(href) {
+        return fetchJson("/api/plot-jobs", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({href}),
+        });
+    },
+    async getPlotJob(jobId) {
+        return fetchJson(`/api/plot-jobs/${encodeURIComponent(jobId)}`);
+    },
+    async chat(payload) {
+        return fetchJson("/api/ai-chat", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(payload),
+        });
+    },
 };
 
 function fetchJson(url, options = {}) {
@@ -73,9 +100,74 @@ function sleep(ms) {
     return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+function normalizePlotSource(src) {
+    try {
+        const url = new URL(src, window.location.origin);
+        url.searchParams.delete("_ts");
+        return `${url.pathname}${url.search}`;
+    } catch (error) {
+        return String(src || "");
+    }
+}
+
+function readPlotJobCache() {
+    try {
+        const cache = JSON.parse(sessionStorage.getItem(PLOT_JOB_SESSION_KEY) || "{}");
+        return cache && typeof cache === "object" ? cache : {};
+    } catch (error) {
+        return {};
+    }
+}
+
+function writePlotJobCache(cache) {
+    try {
+        sessionStorage.setItem(PLOT_JOB_SESSION_KEY, JSON.stringify(cache));
+    } catch (error) {
+        console.warn("Unable to persist plot job cache", error);
+    }
+}
+
+function getCachedPlotJob(src) {
+    const key = normalizePlotSource(src);
+    const cache = readPlotJobCache();
+    const record = cache[key];
+    if (!record || !record.job_id || Date.now() - Number(record.saved_at || 0) > PLOT_JOB_SESSION_TTL_MS) {
+        delete cache[key];
+        writePlotJobCache(cache);
+        return null;
+    }
+    return {
+        key,
+        job_id: record.job_id,
+        assetSrc: `/api/plot-jobs/${encodeURIComponent(record.job_id)}/asset`,
+    };
+}
+
+function rememberPlotJob(src, jobId) {
+    const key = normalizePlotSource(src);
+    const cache = readPlotJobCache();
+    cache[key] = {job_id: jobId, saved_at: Date.now()};
+    writePlotJobCache(cache);
+    return `/api/plot-jobs/${encodeURIComponent(jobId)}/asset`;
+}
+
+function forgetCachedPlotJob(src) {
+    const key = normalizePlotSource(src);
+    const cache = readPlotJobCache();
+    delete cache[key];
+    writePlotJobCache(cache);
+}
+
 function saveQuerySnapshot(snapshot) {
     try {
-        sessionStorage.setItem(QUERY_SESSION_KEY, JSON.stringify(snapshot));
+        const slimSnapshot = {
+            status: snapshot.status,
+            job_id: snapshot.job_id || "",
+            kind: snapshot.kind || "",
+            query: snapshot.query || null,
+            error: snapshot.error || "",
+        };
+        sessionStorage.setItem(QUERY_SESSION_KEY, JSON.stringify(slimSnapshot));
     } catch (error) {
         console.warn("Unable to persist query snapshot", error);
     }
@@ -103,10 +195,10 @@ async function restoreQuerySnapshot() {
         showView("results");
         return;
     }
-    if (snapshot.job_id && ["queued", "running"].includes(snapshot.status)) {
+    if (snapshot.job_id && ["queued", "running", "succeeded"].includes(snapshot.status)) {
         state.loadingQuery = true;
         setQueryBusy(true);
-        showToast("Restored a running trait MR query.");
+        showToast(snapshot.status === "succeeded" ? "Restoring completed trait MR query." : "Restored a running trait MR query.");
         try {
             await pollQueryJob(snapshot.job_id, snapshot.query);
         } catch (error) {
@@ -120,10 +212,11 @@ async function restoreQuerySnapshot() {
 async function pollQueryJob(jobId, payload) {
     while (true) {
         const job = await api.getQueryJob(jobId);
-        saveQuerySnapshot({status: job.status, job_id: jobId, query: payload, result: job.result || null});
+        saveQuerySnapshot({status: job.status, job_id: jobId, kind: job.kind, query: payload});
         if (job.status === "succeeded") {
+            const result = await api.getQueryJobResult(jobId);
             state.query = payload;
-            state.result = job.result;
+            state.result = result;
             state.page = 1;
             renderResultView();
             syncSidebarSnapshot();
@@ -204,6 +297,16 @@ function bindEvents() {
         if (event.key === "Enter") {
             event.preventDefault();
             applyHeatmapSelection();
+        }
+    });
+    document.getElementById("ai-chat-send").addEventListener("click", sendAiChatMessage);
+    document.getElementById("ai-chat-messages").addEventListener("click", handleAiChatMessageClick);
+    const aiChatInput = document.getElementById("ai-chat-input");
+    aiChatInput.addEventListener("input", () => autoResizeAiChatInput(aiChatInput));
+    aiChatInput.addEventListener("keydown", (event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+            event.preventDefault();
+            sendAiChatMessage();
         }
     });
 }
@@ -433,6 +536,7 @@ function renderResultView() {
     setDownloadLink("result-csv-download", state.result.csv_href, "trait_mr_results.csv");
     setDownloadLink("result-excel-download", state.result.excel_href, "trait_mr_results.xlsx");
     updateAiReportDownloadLink();
+    refreshAiChatForCurrentContext();
     resetForestSelectionFromResults();
     renderTablePage();
 }
@@ -645,9 +749,11 @@ function syncForestPlot() {
     const features = isCustom ? state.forestSelection.genes : state.forestSelection.defaultGenes;
     const imageHref = buildPlotUrl("forest", "webp", {genes: features});
     const pngHref = buildPlotUrl("forest", "png", {genes: features});
+    const pdfHref = buildPlotUrl("forest", "pdf", {genes: features});
     setImageLink("mr-forest-image", imageHref, state.imageVersion);
     setDownloadLink("forest-download-png", pngHref, "trait_mr_forest.png");
-    setDownloadLink("forest-download-pdf", buildPlotUrl("forest", "pdf", {genes: features}), "trait_mr_forest.pdf");
+    setDownloadLink("forest-download-pdf", pdfHref, "trait_mr_forest.pdf");
+    setPlotDownloadTargets("mr-forest-image", "forest-download-png", "forest-download-pdf", "trait_mr_forest", pdfHref);
     renderForestSelectionSummary(features);
 }
 
@@ -665,9 +771,11 @@ function syncHeatmapPlot() {
     const features = isCustom ? state.forestSelection.genes : state.forestSelection.defaultGenes;
     const imageHref = buildPlotUrl("heatmap", "webp", {genes: features});
     const pngHref = buildPlotUrl("heatmap", "png", {genes: features});
+    const pdfHref = buildPlotUrl("heatmap", "pdf", {genes: features});
     setImageLink("mr-heatmap-image", imageHref, state.imageVersion);
     setDownloadLink("heatmap-download-png", pngHref, "trait_mr_heatmap.png");
-    setDownloadLink("heatmap-download-pdf", buildPlotUrl("heatmap", "pdf", {genes: features}), "trait_mr_heatmap.pdf");
+    setDownloadLink("heatmap-download-pdf", pdfHref, "trait_mr_heatmap.pdf");
+    setPlotDownloadTargets("mr-heatmap-image", "heatmap-download-png", "heatmap-download-pdf", "trait_mr_heatmap", pdfHref);
     renderHeatmapSelectionSummary(features);
 }
 
@@ -684,9 +792,11 @@ function syncVolcanoPlot() {
     const features = state.volcanoSelection.genes;
     const imageHref = buildPlotUrl("volcano", "webp", {highlightGenes: features});
     const pngHref = buildPlotUrl("volcano", "png", {highlightGenes: features});
+    const pdfHref = buildPlotUrl("volcano", "pdf", {highlightGenes: features});
     setImageLink("mr-volcano-image", imageHref, state.imageVersion);
     setDownloadLink("volcano-download-png", pngHref, "trait_mr_volcano.png");
-    setDownloadLink("volcano-download-pdf", buildPlotUrl("volcano", "pdf", {highlightGenes: features}), "trait_mr_volcano.pdf");
+    setDownloadLink("volcano-download-pdf", pdfHref, "trait_mr_volcano.pdf");
+    setPlotDownloadTargets("mr-volcano-image", "volcano-download-png", "volcano-download-pdf", "trait_mr_volcano", pdfHref);
     renderVolcanoSelectionSummary(features);
 }
 
@@ -752,24 +862,77 @@ function buildPlotUrl(plotType, format, extra = {}) {
 function setImageLink(imageId, src, version) {
     const image = document.getElementById(imageId);
     const frame = image.closest("[data-media-frame]");
+    const cacheBust = version || Date.now();
+    const canonicalSrc = normalizePlotSource(src);
+    if (image.dataset.plotSource === canonicalSrc && image.complete && image.naturalWidth > 0) {
+        if (frame) {
+            frame.classList.add("is-loaded");
+            frame.classList.remove("is-loading");
+        }
+        return;
+    }
+    const requestKey = `${canonicalSrc}|${cacheBust}`;
+    image.dataset.plotRequestKey = requestKey;
+    image.dataset.plotSource = canonicalSrc;
+    image.onload = null;
+    image.onerror = null;
     if (frame) {
         frame.classList.remove("is-loaded");
         frame.classList.add("is-loading");
     }
+    const cached = getCachedPlotJob(src);
+    if (cached) {
+        assignImageSource(image, frame, cached.assetSrc, () => {
+            forgetCachedPlotJob(src);
+            loadAsyncImage(image, frame, src, cacheBust, requestKey);
+        });
+        return;
+    }
+    loadAsyncImage(image, frame, src, cacheBust, requestKey);
+}
+
+async function loadAsyncImage(image, frame, src, cacheBust, requestKey) {
+    try {
+        const job = await api.startPlotJob(src);
+        while (true) {
+            if (image.dataset.plotRequestKey !== requestKey) {
+                return;
+            }
+            const status = await api.getPlotJob(job.job_id);
+            if (status.status === "succeeded") {
+                assignImageSource(image, frame, rememberPlotJob(src, job.job_id));
+                return;
+            }
+            if (status.status === "failed") {
+                throw new Error(status.error || "Plot job failed.");
+            }
+            await sleep(1000);
+        }
+    } catch (error) {
+        console.warn("Async plot render failed; falling back to direct image load", error);
+        const fallback = src.includes("?") ? `${src}&_ts=${cacheBust}` : `${src}?_ts=${cacheBust}`;
+        assignImageSource(image, frame, fallback);
+    }
+}
+
+function assignImageSource(image, frame, src, onError = null) {
     image.onload = () => {
         if (frame) {
             frame.classList.add("is-loaded");
             frame.classList.remove("is-loading");
         }
+        syncLoadedImageDownloadLinks(image);
     };
     image.onerror = () => {
         if (frame) {
             frame.classList.remove("is-loading");
         }
+        if (typeof onError === "function") {
+            onError();
+        }
     };
-    const cacheBust = src.includes("?") ? `${src}&_ts=${version}` : `${src}?_ts=${version}`;
-    image.src = cacheBust;
-    image.dataset.fullsrc = cacheBust;
+    image.src = src;
+    image.dataset.fullsrc = src;
     if (image.complete && image.naturalWidth > 0) {
         image.onload();
     }
@@ -796,6 +959,228 @@ function updateAiReportDownloadLink() {
     );
 }
 
+function buildAiChatParams() {
+    if (!state.query) {
+        return null;
+    }
+    const params = {
+        dataset_id: state.query.dataset_id,
+        iv_strength: state.query.iv_strength,
+        significance_mode: state.query.significance_mode,
+        methods: state.query.methods,
+    };
+    if (state.query.significance_threshold !== null && state.query.significance_threshold !== undefined && state.query.significance_threshold !== "") {
+        params.significance_threshold = state.query.significance_threshold;
+    }
+    return params;
+}
+
+function refreshAiChatForCurrentContext() {
+    const params = buildAiChatParams();
+    const contextKey = params ? JSON.stringify(params) : "";
+    if (!params || contextKey === state.aiChat.contextKey) {
+        return;
+    }
+    state.aiChat.contextKey = contextKey;
+    state.aiChat.messages = [];
+    renderAiChatMessages();
+    const input = document.getElementById("ai-chat-input");
+    if (input) {
+        input.value = "Interpret the analysis results.";
+        input.readOnly = true;
+        autoResizeAiChatInput(input);
+    }
+    setAiChatStatus("Ready. Click Send to interpret the current Export AI report.");
+}
+
+async function requestAiChat(messages, isInitial = false, initialDisplayContent = "Interpret the analysis results.") {
+    const params = buildAiChatParams();
+    if (!params || state.aiChat.loading) {
+        return;
+    }
+    state.aiChat.loading = true;
+    setAiChatBusy(true);
+    setAiChatStatus(isInitial ? "Interpreting the current Export AI report context..." : "Generating response...");
+    renderAiChatMessages();
+    try {
+        const response = await api.chat({module: "trait-mr", params, messages});
+        if (isInitial) {
+            state.aiChat.messages.push({
+                role: "user",
+                content: initialDisplayContent,
+            });
+            const input = document.getElementById("ai-chat-input");
+            if (input) {
+                input.readOnly = false;
+                input.placeholder = "Ask a follow-up question about the current result";
+                autoResizeAiChatInput(input);
+            }
+        }
+        state.aiChat.messages.push({role: "assistant", content: response.message});
+        const remaining = Number.isInteger(response.remaining) && response.remaining >= 0
+            ? ` · ${response.remaining} requests left today`
+            : "";
+        setAiChatStatus(`Basic model: ${response.model}${remaining}`);
+    } catch (error) {
+        if (isInitial) {
+            const input = document.getElementById("ai-chat-input");
+            if (input) {
+                input.value = initialDisplayContent;
+                input.readOnly = true;
+                autoResizeAiChatInput(input);
+            }
+        }
+        setAiChatStatus(`AI interpretation failed: ${cleanErrorMessage(error.message)}`);
+    } finally {
+        state.aiChat.loading = false;
+        setAiChatBusy(false);
+        renderAiChatMessages();
+    }
+}
+
+function sendAiChatMessage() {
+    const input = document.getElementById("ai-chat-input");
+    if (state.aiChat.loading) {
+        return;
+    }
+    if (state.aiChat.messages.length === 0) {
+        const initialPrompt = "Interpret the analysis results.";
+        input.value = "";
+        autoResizeAiChatInput(input);
+        requestAiChat([], true, initialPrompt);
+        return;
+    }
+    const content = input.value.trim();
+    if (!content) {
+        return;
+    }
+    input.value = "";
+    autoResizeAiChatInput(input);
+    state.aiChat.messages.push({role: "user", content});
+    renderAiChatMessages();
+    requestAiChat(state.aiChat.messages);
+}
+
+function renderAiChatMessages() {
+    const container = document.getElementById("ai-chat-messages");
+    if (!container) {
+        return;
+    }
+    const messages = state.aiChat.messages.length
+        ? state.aiChat.messages.map(renderAiChatMessage).join("")
+        : renderAiChatMessage({role: "assistant", content: "Click Send to interpret the current analysis result."});
+    container.innerHTML = `${messages}${state.aiChat.loading ? renderAiChatTypingIndicator() : ""}`;
+    container.scrollTop = container.scrollHeight;
+}
+
+function renderAiChatMessage(message, index = -1) {
+    const isUser = message.role === "user";
+    const copyButton = !isUser && index >= 0
+        ? `<button class="ai-chat-copy" type="button" data-ai-chat-copy-index="${index}" aria-label="Copy AI response"><span aria-hidden="true"></span></button>`
+        : "";
+    return `
+        <article class="ai-chat-message ${isUser ? "user" : "assistant"}">
+            <span class="ai-chat-avatar" aria-hidden="true">${isUser ? "U" : "AI"}</span>
+            <div class="ai-chat-bubble">
+                ${copyButton}
+                <span class="ai-chat-role">${isUser ? "You" : "AI"}</span>
+                <p>${escapeHtml(message.content)}</p>
+            </div>
+        </article>
+    `;
+}
+
+function renderAiChatTypingIndicator() {
+    return `
+        <article class="ai-chat-message assistant ai-chat-typing-message" aria-label="AI is typing">
+            <span class="ai-chat-avatar" aria-hidden="true">AI</span>
+            <div class="ai-chat-bubble ai-chat-typing-bubble">
+                <span class="ai-chat-role">AI</span>
+                <span class="ai-chat-typing-dots" aria-hidden="true">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </span>
+            </div>
+        </article>
+    `;
+}
+
+function autoResizeAiChatInput(input) {
+    if (!input) {
+        return;
+    }
+    input.style.height = "auto";
+    input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
+}
+
+async function handleAiChatMessageClick(event) {
+    const copyButton = event.target.closest("[data-ai-chat-copy-index]");
+    if (!copyButton) {
+        return;
+    }
+    const index = Number(copyButton.dataset.aiChatCopyIndex);
+    const message = state.aiChat.messages[index];
+    if (!message || message.role === "user") {
+        return;
+    }
+    try {
+        await copyTextToClipboard(message.content);
+        copyButton.classList.add("copied");
+        setAiChatStatus("AI response copied.");
+        window.setTimeout(() => copyButton.classList.remove("copied"), 900);
+    } catch (error) {
+        setAiChatStatus("Copy failed. Select the text manually.");
+    }
+}
+
+async function copyTextToClipboard(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return;
+    }
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.top = "-9999px";
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand("copy");
+    textarea.remove();
+    if (!copied) {
+        throw new Error("Copy command failed");
+    }
+}
+
+function setAiChatBusy(busy) {
+    const button = document.getElementById("ai-chat-send");
+    const input = document.getElementById("ai-chat-input");
+    if (button) {
+        button.disabled = busy;
+        button.textContent = busy ? "Sending..." : "Send";
+    }
+    if (input) {
+        input.disabled = busy;
+    }
+}
+
+function setAiChatStatus(message) {
+    const status = document.getElementById("ai-chat-status");
+    if (status) {
+        status.textContent = message;
+    }
+}
+
+function cleanErrorMessage(message) {
+    try {
+        const parsed = JSON.parse(message);
+        return parsed.detail || message;
+    } catch (error) {
+        return message;
+    }
+}
+
 function safeFilenameToken(value) {
     return String(value || "query").replace(/[^A-Za-z0-9_.-]+/g, "_").replace(/^_+|_+$/g, "") || "query";
 }
@@ -804,6 +1189,42 @@ function setDownloadLink(linkId, href, filename) {
     const link = document.getElementById(linkId);
     link.href = href;
     link.setAttribute("download", filename);
+}
+
+function setPlotDownloadTargets(imageId, pngLinkId, pdfLinkId, filenameStem, pdfHref = "") {
+    const image = document.getElementById(imageId);
+    if (!image) {
+        return;
+    }
+    image.dataset.downloadPngId = pngLinkId;
+    image.dataset.downloadPdfId = pdfLinkId;
+    image.dataset.downloadFilenameStem = filenameStem;
+    image.dataset.downloadPdfHref = pdfHref;
+    syncLoadedImageDownloadLinks(image);
+}
+
+function syncLoadedImageDownloadLinks(image) {
+    const stem = image.dataset.downloadFilenameStem;
+    if (!stem || !image.dataset.fullsrc) {
+        return;
+    }
+    setDownloadLink(image.dataset.downloadPngId, deriveImageDownloadHref(image.dataset.fullsrc, "png"), `${stem}.png`);
+    setDownloadLink(image.dataset.downloadPdfId, image.dataset.downloadPdfHref || deriveImageDownloadHref(image.dataset.fullsrc, "pdf"), `${stem}.pdf`);
+}
+
+function deriveImageDownloadHref(src, format) {
+    try {
+        const url = new URL(src, window.location.origin);
+        url.searchParams.delete("_ts");
+        if (/\/api\/plot-jobs\/[^/]+\/asset$/.test(url.pathname)) {
+            url.searchParams.set("fmt", format);
+        } else {
+            url.pathname = url.pathname.replace(/\.(png|webp|pdf)$/i, `.${format}`);
+        }
+        return `${url.pathname}${url.search}`;
+    } catch (error) {
+        return src;
+    }
 }
 
 function setQueryBusy(busy) {
@@ -900,6 +1321,9 @@ function traitCardName(dataset) {
 }
 
 function traitDatasetSourceLabel(dataset) {
+    if (dataset?.dataset_source) {
+        return dataset.dataset_source === "GWAS Catalog" ? "GWAS" : dataset.dataset_source;
+    }
     const id = dataset?.dataset_id || "";
     if (id.startsWith("C3_")) {
         return "FinnGen";
@@ -908,6 +1332,9 @@ function traitDatasetSourceLabel(dataset) {
 }
 
 function traitDatasetSourceFullLabel(dataset) {
+    if (dataset?.dataset_source) {
+        return dataset.dataset_source === "FinnGen" ? "FinnGen R12" : dataset.dataset_source;
+    }
     const id = dataset?.dataset_id || "";
     if (id.startsWith("C3_")) {
         return "FinnGen R12";

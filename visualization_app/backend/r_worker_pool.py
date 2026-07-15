@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -24,6 +25,8 @@ from typing import Any, Dict, List, Optional
 logger = logging.getLogger(__name__)
 
 _BOOTSTRAP_SCRIPT = str(Path(__file__).resolve().parent / "r_worker_bootstrap.R")
+_DEFAULT_RSCRIPT = os.path.join(os.path.dirname(sys.executable), "Rscript")
+_RSCRIPT_BIN = os.environ.get("SCMR_RSCRIPT", _DEFAULT_RSCRIPT if os.path.exists(_DEFAULT_RSCRIPT) else "Rscript")
 _READY_MARKER = "##WORKER_READY##"
 _RESULT_MARKER = "##JOB_RESULT##"
 
@@ -36,7 +39,7 @@ class _Worker:
     def __init__(self, worker_id: int, startup_timeout: float = 60.0) -> None:
         self.worker_id = worker_id
         self.process = subprocess.Popen(
-            ["Rscript", "--vanilla", _BOOTSTRAP_SCRIPT],
+            [_RSCRIPT_BIN, "--vanilla", _BOOTSTRAP_SCRIPT],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

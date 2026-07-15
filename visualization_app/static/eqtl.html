@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>scMR Viewer</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=20260629traitchips">
+    <link rel="stylesheet" href="/static/css/style.css?v=20260630icp">
     <script>
         (function () {
             try {
@@ -244,7 +244,7 @@
                             <p>Double-click any figure to enlarge it. Each card provides both PNG and PDF downloads. The forest plot and heatmap share the same default 12-gene view, while the volcano plot shows Beta against significance and can accent selected targets.</p>
                         </article>
                         <article class="figure-intro-note-card">
-                            <p>In the sensitivity heatmap, values below 0.05 now use one highlighted swatch and values from 0.05 to 1 follow the continuous red-to-blue scale shown in the legend.</p>
+                            <p>In the sensitivity heatmap, values below 0.05 are shown using a distinct highlight color, whereas values from 0.05 to 1 are mapped to the shared red-to-blue legend scale.</p>
                         </article>
                     </div>
                 </article>
@@ -372,7 +372,6 @@
                     </div>
                     <div class="workspace-actions">
                         <button id="back-to-results" class="ghost-btn" type="button">Back To Results</button>
-                        <a id="ai-report-download" class="ghost-btn" href="#" download>Export AI report (.md)</a>
                     </div>
                 </header>
 
@@ -583,9 +582,35 @@
                         </div>
                     </article>
                 </section>
+
+                <section class="section-card ai-chat-card" aria-labelledby="ai-chat-title">
+                    <div class="card-head ai-chat-head">
+                        <div>
+                            <p class="eyebrow">AI Overview</p>
+                            <h3 id="ai-chat-title">AI Result Interpretation</h3>
+                        </div>
+                        <a id="ai-report-download" class="ghost-btn" href="#" download>Export AI report (.md)</a>
+                    </div>
+                    <p class="ai-chat-note">
+                        This panel uses the configured AI service to analyze results and answer questions. If AI chat is disabled, use Export AI report to obtain the standardized output and submit it to an LLM.
+                    </p>
+                    <div id="ai-chat-messages" class="ai-chat-messages" aria-live="polite"></div>
+                    <div id="ai-chat-status" class="ai-chat-status">Click Send to interpret the current analysis result.</div>
+                    <div class="ai-chat-composer">
+                        <label class="control-block ai-chat-input-block" for="ai-chat-input">
+                            <span>Follow-up question</span>
+                            <textarea id="ai-chat-input" rows="3" placeholder="Ask a follow-up question about the current result"></textarea>
+                        </label>
+                        <button id="ai-chat-send" class="ghost-btn" type="button">Send</button>
+                    </div>
+                </section>
             </section>
         </main>
     </div>
+
+    <footer class="site-record-footer" aria-label="Site footer">
+        <span>NEN-MRdb</span>
+    </footer>
 
     <div id="toast" class="toast"></div>
     <div id="image-lightbox" class="image-lightbox hidden" aria-hidden="true">
@@ -597,6 +622,6 @@
     </div>
     <script src="/static/js/theme.js?v=20260604h"></script>
     <script src="/static/vendor/gsap.min.js?v=20260410a"></script>
-    <script src="/static/js/app.js?v=20260614-md"></script>
+    <script src="/static/js/app.js?v=20260713-sc-vector-pdf"></script>
 </body>
 </html>

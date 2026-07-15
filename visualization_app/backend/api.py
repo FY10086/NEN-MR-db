@@ -9,25 +9,26 @@ import logging
 import mimetypes
 import os
 import re
-import uuid
+import fcntl
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from html import unescape
 from pathlib import Path
 from threading import Lock
-from typing import List, Optional, Sequence
-from urllib.error import URLError
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from typing import Any, List, Mapping, Optional, Sequence
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
+from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi import FastAPI, HTTPException, Query, Request as FastAPIRequest
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from PIL import Image
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import r_worker_pool
 from .ai_report import (
@@ -37,6 +38,7 @@ from .ai_report import (
     render_template,
 )
 from .atlas_store import AtlasStore, normalize_celltype_label, normalize_celltype_series
+from .job_store import JobAssetResult, JobNotFound, JobResultNotReady, JobStore
 from .mr_catalog import (
     MRCatalog,
     TraitMRCatalog,
@@ -67,9 +69,12 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 mimetypes.add_type("image/webp", ".webp")
 
-RESULTS_ROOT = Path(os.environ.get("SCMR_RESULTS_ROOT", "/home/charles/MR/MR_analysis/results"))
-TRAIT_RESULTS_ROOT = Path(os.environ.get("SCMR_TRAIT_RESULTS_ROOT", "/home/charles/MR/MR_analysis/results/双病"))
-DEFAULT_TRAIT_EXTRA_RESULTS_ROOTS = ["/home/charles/MR/MR_analysis/results/finngen_ukb"]
+VISUALIZATION_ROOT = Path(__file__).resolve().parents[2]
+MR_ROOT = Path(os.environ.get("SCMR_MR_ROOT", str(VISUALIZATION_ROOT.parent)))
+
+RESULTS_ROOT = Path(os.environ.get("SCMR_RESULTS_ROOT", str(MR_ROOT / "MR_analysis/results")))
+TRAIT_RESULTS_ROOT = Path(os.environ.get("SCMR_TRAIT_RESULTS_ROOT", str(MR_ROOT / "MR_analysis/results/双病")))
+DEFAULT_TRAIT_EXTRA_RESULTS_ROOTS = [str(MR_ROOT / "MR_analysis/results/finngen_ukb")]
 TRAIT_EXTRA_RESULTS_ROOTS = [
     Path(root)
     for root in os.environ.get("SCMR_TRAIT_EXTRA_RESULTS_ROOTS", os.pathsep.join(DEFAULT_TRAIT_EXTRA_RESULTS_ROOTS)).split(os.pathsep)
@@ -78,39 +83,37 @@ TRAIT_EXTRA_RESULTS_ROOTS = [
 GENE_PLOT_CACHE_LIMIT = int(os.environ.get("SCMR_GENE_PLOT_CACHE_LIMIT", "192"))
 GENE_LITERATURE_CACHE_LIMIT = int(os.environ.get("SCMR_GENE_LITERATURE_CACHE_LIMIT", "128"))
 LITERATURE_TIMEOUT_SECONDS = float(os.environ.get("SCMR_LITERATURE_TIMEOUT_SECONDS", "8"))
-FINAL_H5AD_PATH = Path(
-    "/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad"
-)
+FINAL_H5AD_PATH = MR_ROOT / "MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad"
 LEGACY_H5AD_PATHS = {
-    Path("/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad"),
-    Path("/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno2/data/04_seurat_intermediate.h5ad"),
+    MR_ROOT / "MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad",
+    MR_ROOT / "MR-scdata/four_organ_atlas/human/reanno2/data/04_seurat_intermediate.h5ad",
 }
 CONFIGURED_H5AD_PATH = Path(os.environ.get("SCMR_H5AD_PATH", str(FINAL_H5AD_PATH)))
 H5AD_PATH = FINAL_H5AD_PATH if CONFIGURED_H5AD_PATH in LEGACY_H5AD_PATHS else CONFIGURED_H5AD_PATH
 DOWNLOAD_RESOURCES = {
     "single-cell-final-qs": Path(
-        "/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.qs"
+        MR_ROOT / "MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.qs"
     ),
     "single-cell-final-h5ad": Path(
-        "/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad"
+        MR_ROOT / "MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad"
     ),
     "single-cell-prefiltered-qs": Path(
-        "/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno2/data/04_seurat_intermediate.qs"
+        MR_ROOT / "MR-scdata/four_organ_atlas/human/reanno2/data/04_seurat_intermediate.qs"
     ),
     "single-cell-prefiltered-h5ad": Path(
-        "/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno2/data/04_seurat_intermediate.h5ad"
+        MR_ROOT / "MR-scdata/four_organ_atlas/human/reanno2/data/04_seurat_intermediate.h5ad"
     ),
     "mr-eqtl-csv-bundle": Path(
-        "/home/charles/MR/MR_analysis/results/downloads/NEN-MRdb_v1_eqtl_mr_result_tables_csv.zip"
+        MR_ROOT / "MR_analysis/results/downloads/NEN-MRdb_v1_eqtl_mr_result_tables_csv.zip"
     ),
     "mr-eqtl-xlsx": Path(
-        "/home/charles/MR/MR_analysis/results/downloads/NEN-MRdb_v1_eqtl_mr_result_tables.xlsx"
+        MR_ROOT / "MR_analysis/results/downloads/NEN-MRdb_v1_eqtl_mr_result_tables.xlsx"
     ),
     "mr-trait-csv-bundle": Path(
-        "/home/charles/MR/MR_analysis/results/downloads/NEN-MRdb_v1_bidirectional_trait_mr_result_tables_csv.zip"
+        MR_ROOT / "MR_analysis/results/downloads/NEN-MRdb_v1_bidirectional_trait_mr_result_tables_csv.zip"
     ),
     "mr-trait-xlsx": Path(
-        "/home/charles/MR/MR_analysis/results/downloads/NEN-MRdb_v1_bidirectional_trait_mr_result_tables.xlsx"
+        MR_ROOT / "MR_analysis/results/downloads/NEN-MRdb_v1_bidirectional_trait_mr_result_tables.xlsx"
     ),
 }
 DOWNLOAD_FILENAMES = {
@@ -127,10 +130,15 @@ _gene_plot_cache: OrderedDict[tuple, bytes] = OrderedDict()
 _gene_plot_cache_lock = Lock()
 _gene_literature_cache: OrderedDict[str, dict] = OrderedDict()
 _gene_literature_cache_lock = Lock()
-_query_jobs: OrderedDict[str, dict] = OrderedDict()
-_query_jobs_lock = Lock()
-_query_job_executor = ThreadPoolExecutor(max_workers=int(os.environ.get("SCMR_QUERY_JOB_WORKERS", "4")))
-QUERY_JOB_CACHE_LIMIT = int(os.environ.get("SCMR_QUERY_JOB_CACHE_LIMIT", "64"))
+_job_store_instance: JobStore | None = None
+_job_store_lock = Lock()
+LLM_CONTEXT_CHAR_LIMIT = int(os.environ.get("SCMR_LLM_CONTEXT_CHAR_LIMIT", "0"))
+LLM_TIMEOUT_SECONDS = float(os.environ.get("SCMR_LLM_TIMEOUT_SECONDS", "240"))
+LLM_MAX_HISTORY_MESSAGES = int(os.environ.get("SCMR_LLM_MAX_HISTORY_MESSAGES", "8"))
+LLM_DAILY_IP_LIMIT = int(os.environ.get("SCMR_LLM_DAILY_IP_LIMIT", "3"))
+LLM_PROXY_URL = os.environ.get("SCMR_LLM_PROXY_URL", "")
+LLM_QUOTA_PATH = Path(os.environ.get("SCMR_LLM_QUOTA_PATH", "/tmp/scmr_visualization_ai_quota.json"))
+LLM_QUOTA_LOCK_PATH = Path(os.environ.get("SCMR_LLM_QUOTA_LOCK_PATH", str(LLM_QUOTA_PATH) + ".lock"))
 
 
 class MRQueryRequest(BaseModel):
@@ -151,6 +159,21 @@ class BrowseMRQueryRequest(BaseModel):
 
 class TraitMRQueryRequest(MRQueryRequest):
     iv_strength: str = "-6"
+
+
+class PlotJobRequest(BaseModel):
+    href: str
+
+
+class AIChatMessage(BaseModel):
+    role: str
+    content: str
+
+
+class AIChatRequest(BaseModel):
+    module: str
+    params: dict[str, Any] = Field(default_factory=dict)
+    messages: List[AIChatMessage] = Field(default_factory=list)
 
 
 @asynccontextmanager
@@ -180,7 +203,11 @@ app = FastAPI(
     description="MR-guided single-cell visualization MVP",
     version="0.1.0",
     lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 @app.middleware("http")
@@ -228,6 +255,374 @@ def _markdown_response(markdown: str, filename: str) -> Response:
 def _safe_download_token(value: object) -> str:
     token = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(value or "query")).strip("_")
     return token[:80] or "query"
+
+
+def _split_methods(value: object) -> list[str]:
+    if isinstance(value, list):
+        return [str(item) for item in value if str(item)]
+    return [item for item in str(value or "ALL").split(",") if item]
+
+
+def _split_csv(value: object) -> list[str]:
+    if isinstance(value, list):
+        return [str(item) for item in value if str(item)]
+    if value is None:
+        return []
+    return [item for item in str(value).split(",") if item]
+
+
+def _list_param(params: Mapping[str, Any], key: str) -> list[str]:
+    value = params.get(key)
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return [str(item) for item in value if str(item)]
+    if isinstance(value, str):
+        return [item for item in value.split(",") if item]
+    return [str(value)]
+
+
+def _optional_float_param(params: Mapping[str, Any], key: str) -> Optional[float]:
+    value = params.get(key)
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=f"Invalid numeric parameter: {key}")
+
+
+def _build_mr_ai_markdown(
+    *,
+    dataset_id: str,
+    gene: str,
+    significance_mode: str = "none",
+    significance_threshold: Optional[float] = None,
+    methods: str | list[str] = "ALL",
+    organ: Optional[list[str]] = None,
+    status: Optional[str] = None,
+    celltype: Optional[list[str]] = None,
+) -> str:
+    method_list = _split_methods(methods)
+    request = {
+        "dataset_id": dataset_id,
+        "gene": gene,
+        "significance_mode": significance_mode,
+        "significance_threshold": significance_threshold,
+        "methods": method_list,
+        "organ": organ or [],
+        "status": status or "",
+        "celltype": celltype or [],
+    }
+    query = _catalog().query_dataset(dataset_id, significance_mode, significance_threshold, method_list)
+    gene_upper = gene.strip().upper()
+    gene_rows = [row for row in query.get("rows", []) if str(row.get("gene") or "").strip().upper() == gene_upper]
+    values = build_eqtl_single_cell_values(
+        request=request,
+        query=query,
+        gene=gene.strip(),
+        gene_rows=gene_rows,
+        expression_summary=_gene_expression_summary(gene),
+        source_url="/static/eqtl.html",
+    )
+    return render_template(_ai_template_path("eqtl_single_cell_ai_report_template.md"), values)
+
+
+def _build_browse_ai_markdown(
+    *,
+    gene: str,
+    dataset_id: str = "all",
+    dataset_ids: str | list[str] = "",
+    significance_mode: str = "none",
+    significance_threshold: Optional[float] = None,
+    methods: str | list[str] = "ALL",
+    organ: Optional[list[str]] = None,
+    status: Optional[str] = None,
+    celltype: Optional[list[str]] = None,
+) -> str:
+    selected_dataset_ids = _split_csv(dataset_ids)
+    method_list = _split_methods(methods)
+    request = {
+        "gene": gene,
+        "dataset_id": dataset_id,
+        "dataset_ids": selected_dataset_ids,
+        "significance_mode": significance_mode,
+        "significance_threshold": significance_threshold,
+        "methods": method_list,
+        "organ": organ or [],
+        "status": status or "",
+        "celltype": celltype or [],
+    }
+    query = _catalog().query_gene_across_datasets(
+        gene,
+        _browse_dataset_scope(dataset_id, selected_dataset_ids),
+        significance_mode,
+        significance_threshold,
+        method_list,
+    )
+    values = build_gene_browse_values(
+        request=request,
+        query=query,
+        expression_summary=_gene_expression_summary(gene),
+        source_url="/static/browse.html",
+    )
+    return render_template(_ai_template_path("gene_browse_ai_report_template.md"), values)
+
+
+def _build_trait_mr_ai_markdown(
+    *,
+    dataset_id: str,
+    iv_strength: str = "-6",
+    significance_mode: str = "none",
+    significance_threshold: Optional[float] = None,
+    methods: str | list[str] = "ALL",
+) -> tuple[str, str]:
+    method_list = _split_methods(methods)
+    request = {
+        "dataset_id": dataset_id,
+        "iv_strength": iv_strength,
+        "significance_mode": significance_mode,
+        "significance_threshold": significance_threshold,
+        "methods": method_list,
+    }
+    query = _trait_catalog().query_dataset(
+        dataset_id,
+        significance_mode,
+        significance_threshold,
+        method_list,
+        iv_strength=iv_strength,
+    )
+    values = build_trait_mr_values(request=request, query=query, source_url="/static/trait-mr.html")
+    markdown = render_template(_ai_template_path("bidirectional_mr_ai_report_template.md"), values)
+    return markdown, str(values.get("trait_scope_name") or dataset_id)
+
+
+def _build_ai_chat_context(module: str, params: Mapping[str, Any]) -> str:
+    if module == "eqtl":
+        return _build_mr_ai_markdown(
+            dataset_id=str(params.get("dataset_id") or ""),
+            gene=str(params.get("gene") or ""),
+            significance_mode=str(params.get("significance_mode") or "none"),
+            significance_threshold=_optional_float_param(params, "significance_threshold"),
+            methods=params.get("methods") or "ALL",
+            organ=_list_param(params, "organ"),
+            status=str(params.get("status") or ""),
+            celltype=_list_param(params, "celltype"),
+        )
+    if module == "browse":
+        return _build_browse_ai_markdown(
+            gene=str(params.get("gene") or ""),
+            dataset_id=str(params.get("dataset_id") or "all"),
+            dataset_ids=params.get("dataset_ids") or "",
+            significance_mode=str(params.get("significance_mode") or "none"),
+            significance_threshold=_optional_float_param(params, "significance_threshold"),
+            methods=params.get("methods") or "ALL",
+            organ=_list_param(params, "organ"),
+            status=str(params.get("status") or ""),
+            celltype=_list_param(params, "celltype"),
+        )
+    if module == "trait-mr":
+        markdown, _ = _build_trait_mr_ai_markdown(
+            dataset_id=str(params.get("dataset_id") or ""),
+            iv_strength=str(params.get("iv_strength") or "-6"),
+            significance_mode=str(params.get("significance_mode") or "none"),
+            significance_threshold=_optional_float_param(params, "significance_threshold"),
+            methods=params.get("methods") or "ALL",
+        )
+        return markdown
+    raise HTTPException(status_code=400, detail="Unsupported AI chat module.")
+
+
+def _truncate_context(markdown: str) -> str:
+    if LLM_CONTEXT_CHAR_LIMIT <= 0:
+        return markdown
+    if len(markdown) <= LLM_CONTEXT_CHAR_LIMIT:
+        return markdown
+    return markdown[:LLM_CONTEXT_CHAR_LIMIT] + "\n\n[Context truncated for the AI chat panel.]"
+
+
+def _llm_config() -> tuple[str, str, str]:
+    base_url = os.environ.get("SCMR_LLM_BASE_URL", os.environ.get("OPENAI_BASE_URL", "")).rstrip("/")
+    api_key = os.environ.get("SCMR_LLM_API_KEY", os.environ.get("OPENAI_API_KEY", ""))
+    model = os.environ.get("SCMR_LLM_MODEL", "")
+    if not base_url or not api_key or not model:
+        raise HTTPException(status_code=503, detail="AI service is not configured yet.")
+    return base_url, api_key, model
+
+
+def _client_ip(request: FastAPIRequest) -> str:
+    forwarded_for = request.headers.get("x-forwarded-for", "")
+    if forwarded_for:
+        return forwarded_for.split(",", 1)[0].strip() or "unknown"
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def _consume_ai_chat_quota(request: FastAPIRequest) -> int:
+    if LLM_DAILY_IP_LIMIT <= 0:
+        return -1
+    today = datetime.now(timezone.utc).date().isoformat()
+    ip = _client_ip(request)
+    key = f"{today}|{ip}"
+    LLM_QUOTA_PATH.parent.mkdir(parents=True, exist_ok=True)
+    LLM_QUOTA_LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with LLM_QUOTA_LOCK_PATH.open("a+") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        try:
+            usage = json.loads(LLM_QUOTA_PATH.read_text()) if LLM_QUOTA_PATH.exists() else {}
+        except (json.JSONDecodeError, OSError):
+            usage = {}
+        usage = {usage_key: int(count) for usage_key, count in usage.items() if usage_key.startswith(today + "|")}
+        used = usage.get(key, 0)
+        if used >= LLM_DAILY_IP_LIMIT:
+            raise HTTPException(
+                status_code=429,
+                detail="Daily AI limit reached. Please use Export AI report with an advanced model.",
+            )
+        used += 1
+        usage[key] = used
+        temp_path = LLM_QUOTA_PATH.with_name(LLM_QUOTA_PATH.name + ".tmp")
+        temp_path.write_text(json.dumps(usage, sort_keys=True), encoding="utf-8")
+        temp_path.replace(LLM_QUOTA_PATH)
+        return max(LLM_DAILY_IP_LIMIT - used, 0)
+
+
+def _refund_ai_chat_quota(request: FastAPIRequest) -> None:
+    if LLM_DAILY_IP_LIMIT <= 0:
+        return
+    today = datetime.now(timezone.utc).date().isoformat()
+    ip = _client_ip(request)
+    key = f"{today}|{ip}"
+    try:
+        LLM_QUOTA_PATH.parent.mkdir(parents=True, exist_ok=True)
+        LLM_QUOTA_LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with LLM_QUOTA_LOCK_PATH.open("a+") as lock_file:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            usage = json.loads(LLM_QUOTA_PATH.read_text()) if LLM_QUOTA_PATH.exists() else {}
+            usage = {usage_key: int(count) for usage_key, count in usage.items() if usage_key.startswith(today + "|")}
+            if key in usage:
+                usage[key] = max(usage[key] - 1, 0)
+                if usage[key] == 0:
+                    usage.pop(key, None)
+            temp_path = LLM_QUOTA_PATH.with_name(LLM_QUOTA_PATH.name + ".tmp")
+            temp_path.write_text(json.dumps(usage, sort_keys=True), encoding="utf-8")
+            temp_path.replace(LLM_QUOTA_PATH)
+    except Exception as exc:
+        logger.warning("Failed to refund AI chat quota: %s", exc)
+
+
+def _sanitize_chat_messages(messages: Sequence[AIChatMessage]) -> list[dict[str, str]]:
+    sanitized: list[dict[str, str]] = []
+    for message in messages[-LLM_MAX_HISTORY_MESSAGES:]:
+        role = message.role if message.role in {"user", "assistant"} else "user"
+        content = str(message.content or "").strip()
+        if content:
+            sanitized.append({"role": role, "content": content[:4000]})
+    return sanitized
+
+
+def _extract_chat_completion_content(response_payload: dict) -> str:
+    try:
+        content = response_payload["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        raise HTTPException(status_code=502, detail="AI service returned an unexpected response.")
+    if isinstance(content, list):
+        content = "\n".join(str(part.get("text") or part.get("content") or "") if isinstance(part, dict) else str(part) for part in content)
+    content = "" if content is None else str(content).strip()
+    if not content or content.lower() == "none":
+        raise HTTPException(status_code=502, detail="AI provider returned an empty response. Please try again.")
+    return content
+
+
+def _call_chat_completion(context_markdown: str, messages: Sequence[AIChatMessage]) -> dict:
+    base_url, api_key, model = _llm_config()
+    context = _truncate_context(context_markdown)
+    system_prompt = (
+        "You are an English biomedical result-interpretation assistant for NEN-MRdb. "
+        "Use only the supplied Export AI report context. Provide a brief overview, avoid overclaiming "
+        "Mendelian randomization evidence as clinical proof, and say when evidence is insufficient. "
+        "For more detailed interpretation, remind users to export the standardized output with Export AI report "
+        "and use it with an advanced model."
+    )
+    chat_messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    history = _sanitize_chat_messages(messages)
+    if history:
+        chat_messages.append(
+            {
+                "role": "user",
+                "content": "Use this Export AI report as the fixed context for the following conversation:\n\n" + context,
+            }
+        )
+        chat_messages.extend(history)
+    else:
+        chat_messages.append({"role": "user", "content": context})
+
+    payload = json.dumps(
+        {
+            "model": model,
+            "messages": chat_messages,
+            "temperature": 0.2,
+            "max_tokens": 900,
+        }
+    ).encode("utf-8")
+    opener = (
+        build_opener(ProxyHandler({"http": LLM_PROXY_URL, "https": LLM_PROXY_URL}))
+        if LLM_PROXY_URL
+        else None
+    )
+    open_request = opener.open if opener else urlopen
+    last_empty_response: HTTPException | None = None
+    for attempt in range(2):
+        request = Request(
+            f"{base_url}/chat/completions",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "User-Agent": "curl/8.5.0",
+            },
+            method="POST",
+        )
+        try:
+            with open_request(request, timeout=LLM_TIMEOUT_SECONDS) as response:
+                response_payload = json.loads(response.read().decode("utf-8"))
+            try:
+                content = _extract_chat_completion_content(response_payload)
+                return {"message": content, "model": model}
+            except HTTPException as exc:
+                last_empty_response = exc
+                logger.warning("AI chat provider returned empty content on attempt %s", attempt + 1)
+                if attempt == 0:
+                    continue
+                raise
+        except HTTPError as exc:
+            error_body = exc.read().decode("utf-8", errors="replace")
+            provider_code = ""
+            try:
+                provider_payload = json.loads(error_body)
+                provider_code = str(provider_payload.get("code") or provider_payload.get("error") or "")
+            except (json.JSONDecodeError, TypeError):
+                provider_code = ""
+            logger.warning("AI chat provider request failed with HTTP %s: %s", exc.code, provider_code or error_body[:200])
+            if exc.code in {401, 403}:
+                raise HTTPException(status_code=502, detail="AI provider authentication failed. Please check the configured API key.")
+            if exc.code == 400 and provider_code:
+                raise HTTPException(status_code=502, detail=f"AI provider rejected the configured model ({provider_code}). Please check SCMR_LLM_MODEL.")
+            if exc.code == 503 and provider_code:
+                raise HTTPException(status_code=502, detail=f"AI provider could not run the configured model ({provider_code}). Please check SCMR_LLM_MODEL or the provider pricing configuration.")
+            if exc.code == 413:
+                raise HTTPException(status_code=502, detail="AI report context is too large for the AI model. Please narrow the query or use Export AI report with an advanced model.")
+            raise HTTPException(status_code=502, detail="AI service request failed. Please try again later.")
+        except Exception as exc:
+            logger.warning("AI chat provider request failed: %s", exc)
+            if "timed out" in str(exc).lower():
+                raise HTTPException(status_code=502, detail="AI provider timed out while generating the response. Please try again.")
+            raise HTTPException(status_code=502, detail="AI service request failed. Please try again later.")
+    if last_empty_response:
+        raise last_empty_response
+    raise HTTPException(status_code=502, detail="AI service returned an unexpected response.")
 
 
 def _gene_expression_summary(gene: str) -> dict:
@@ -303,50 +698,205 @@ def _trait_catalog() -> TraitMRCatalog:
     return app.state.trait_catalog
 
 
-def _remember_query_job(job_id: str, job: dict):
-    with _query_jobs_lock:
-        _query_jobs[job_id] = job
-        while len(_query_jobs) > QUERY_JOB_CACHE_LIMIT:
-            _query_jobs.popitem(last=False)
+def _job_store() -> JobStore:
+    global _job_store_instance
+    with _job_store_lock:
+        if _job_store_instance is None:
+            _job_store_instance = JobStore.from_env()
+        return _job_store_instance
 
 
-def _update_query_job(job_id: str, **updates):
-    with _query_jobs_lock:
-        job = _query_jobs.get(job_id)
-        if job is None:
-            return
-        job.update(updates)
-        _query_jobs.move_to_end(job_id)
+def _request_payload(request: BaseModel) -> dict:
+    if hasattr(request, "model_dump"):
+        return request.model_dump()
+    return request.dict()
+
+
+def _start_query_job(kind: str, request: BaseModel) -> dict:
+    job = _job_store().create_job(kind, _request_payload(request))
+    return job.status_payload()
+
+
+def _start_plot_job(request: PlotJobRequest) -> dict:
+    payload = _plot_job_payload_from_href(request.href)
+    job = _job_store().create_or_reuse_job(
+        "plot_render",
+        payload,
+        cache_key=str(payload["cache_key"]),
+        require_asset_result=True,
+    )
+    return job.status_payload()
 
 
 def _query_job_payload(job_id: str) -> dict:
-    with _query_jobs_lock:
-        job = _query_jobs.get(job_id)
-        if job is None:
-            raise HTTPException(status_code=404, detail="Query job not found")
-        _query_jobs.move_to_end(job_id)
-        payload = {"job_id": job_id, "status": job["status"], "kind": job["kind"]}
-        if "result" in job:
-            payload["result"] = job["result"]
-        if "error" in job:
-            payload["error"] = job["error"]
-        return payload
+    try:
+        return _job_store().get_job(job_id).status_payload()
+    except JobNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-def _start_query_job(kind: str, callback) -> dict:
-    job_id = uuid.uuid4().hex
-    _remember_query_job(job_id, {"kind": kind, "status": "queued"})
+def _plot_job_payload_from_href(href: str) -> dict[str, Any]:
+    parsed = urlsplit(str(href or "").strip())
+    if parsed.scheme or parsed.netloc:
+        raise HTTPException(status_code=400, detail="Plot job href must be a same-origin path")
+    path = unquote(parsed.path)
+    query = parse_qs(parsed.query, keep_blank_values=True)
+    query.pop("_ts", None)
 
-    def run():
-        _update_query_job(job_id, status="running")
-        try:
-            _update_query_job(job_id, status="succeeded", result=callback())
-        except Exception as exc:
-            logger.exception("Async query job failed: %s", job_id)
-            _update_query_job(job_id, status="failed", error=str(exc))
+    simple_match = re.fullmatch(r"/api/(mr|browse|trait-mr)/plots/([A-Za-z_]+)\.(png|pdf|webp)", path)
+    if simple_match:
+        module, plot_type, fmt = simple_match.groups()
+        if module == "mr":
+            args = {
+                "plot_type": plot_type,
+                "fmt": fmt,
+                "dataset_id": _query_value(query, "dataset_id", required=True),
+                "significance_mode": _query_value(query, "significance_mode", "none"),
+                "significance_threshold": _query_float(query, "significance_threshold"),
+                "methods": _query_value(query, "methods", "ALL"),
+                "genes": _query_value(query, "genes"),
+                "highlight_genes": _query_value(query, "highlight_genes"),
+                "width": _query_int(query, "width"),
+                "height": _query_int(query, "height"),
+            }
+            return _plot_job_payload("mr_plot", args, href)
+        if module == "browse":
+            args = {
+                "plot_type": plot_type,
+                "fmt": fmt,
+                "gene": _query_value(query, "gene", required=True),
+                "dataset_id": _query_value(query, "dataset_id", "all"),
+                "dataset_ids": _query_value(query, "dataset_ids", ""),
+                "significance_mode": _query_value(query, "significance_mode", "none"),
+                "significance_threshold": _query_float(query, "significance_threshold"),
+                "methods": _query_value(query, "methods", "ALL"),
+                "width": _query_int(query, "width"),
+                "height": _query_int(query, "height"),
+            }
+            return _plot_job_payload("browse_plot", args, href)
+        args = {
+            "plot_type": plot_type,
+            "fmt": fmt,
+            "dataset_id": _query_value(query, "dataset_id", required=True),
+            "iv_strength": _query_value(query, "iv_strength", "-6"),
+            "significance_mode": _query_value(query, "significance_mode", "none"),
+            "significance_threshold": _query_float(query, "significance_threshold"),
+            "methods": _query_value(query, "methods", "ALL"),
+            "genes": _query_value(query, "genes"),
+            "highlight_genes": _query_value(query, "highlight_genes"),
+            "width": _query_int(query, "width"),
+            "height": _query_int(query, "height"),
+        }
+        return _plot_job_payload("trait_mr_plot", args, href)
 
-    _query_job_executor.submit(run)
-    return {"job_id": job_id, "status": "queued", "kind": kind}
+    gene_match = re.fullmatch(r"/api/gene/([^/]+)/plots/([A-Za-z_]+)\.(png|pdf|webp)", path)
+    if gene_match:
+        gene, plot_name, fmt = gene_match.groups()
+        args = {
+            "gene": gene,
+            "plot_name": plot_name,
+            "fmt": fmt,
+            "organ": _query_values(query, "organ"),
+            "status": _query_value(query, "status"),
+            "celltype": _query_values(query, "celltype"),
+        }
+        return _plot_job_payload("gene_plot", args, href)
+
+    raise HTTPException(status_code=400, detail="Unsupported plot job href")
+
+
+def _plot_job_payload(route: str, args: dict[str, Any], source_href: str) -> dict[str, Any]:
+    return {
+        "route": route,
+        "args": args,
+        "filename": _plot_job_filename(route, args),
+        "source_href": source_href,
+        "cache_key": _plot_job_cache_key(route, args),
+    }
+
+
+def _query_value(query: dict[str, list[str]], name: str, default: Any = None, *, required: bool = False) -> Any:
+    values = [value for value in query.get(name, []) if value != ""]
+    if not values:
+        if required:
+            raise HTTPException(status_code=400, detail=f"Missing plot parameter: {name}")
+        return default
+    return values[-1]
+
+
+def _query_values(query: dict[str, list[str]], name: str) -> Optional[list[str]]:
+    values = [value for value in query.get(name, []) if value != ""]
+    return values or None
+
+
+def _query_float(query: dict[str, list[str]], name: str) -> Optional[float]:
+    value = _query_value(query, name)
+    if value in (None, ""):
+        return None
+    try:
+        return float(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid numeric plot parameter: {name}") from exc
+
+
+def _query_int(query: dict[str, list[str]], name: str) -> Optional[int]:
+    value = _query_value(query, name)
+    if value in (None, ""):
+        return None
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid integer plot parameter: {name}") from exc
+
+
+def _plot_job_filename(route: str, args: dict[str, Any]) -> str:
+    fmt = str(args.get("fmt") or "png")
+    if route == "gene_plot":
+        stem = f"gene_{args.get('gene', 'plot')}_{args.get('plot_name', 'plot')}"
+    else:
+        stem = f"{route}_{args.get('plot_type', 'plot')}"
+    safe_stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", stem).strip("_")[:120] or "plot"
+    return f"{safe_stem}.{fmt}"
+
+
+def _plot_job_cache_key(route: str, args: dict[str, Any]) -> str:
+    stable_args = {
+        key: value
+        for key, value in args.items()
+        if value not in (None, "", [])
+    }
+    payload = {"route": route, "args": stable_args}
+    return json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+
+
+def _run_plot_render_job(payload: dict[str, Any]) -> JobAssetResult:
+    route = str(payload.get("route") or "")
+    args = payload.get("args") or {}
+    if not isinstance(args, dict):
+        raise ValueError("Plot job args must be an object")
+    if route == "mr_plot":
+        response = mr_plot(**args)
+    elif route == "browse_plot":
+        response = browse_plot(**args)
+    elif route == "trait_mr_plot":
+        response = trait_mr_plot(**args)
+    elif route == "gene_plot":
+        response = gene_plot(**args)
+    else:
+        raise ValueError(f"Unsupported plot job route: {route}")
+    return _response_asset_result(response, payload)
+
+
+def _response_asset_result(response: Response, payload: dict[str, Any]) -> JobAssetResult:
+    body = getattr(response, "body", b"")
+    if not isinstance(body, (bytes, bytearray)):
+        body = bytes(body)
+    return JobAssetResult(
+        content=bytes(body),
+        filename=str(payload.get("filename") or "plot.bin"),
+        media_type=response.media_type or "application/octet-stream",
+        metadata={"source_href": str(payload.get("source_href") or "")},
+    )
 
 
 def _serve_static_page(filename: str):
@@ -367,6 +917,29 @@ def _png_to_webp_bytes(payload: bytes, *, quality: int = 84) -> bytes:
 
 def _maybe_webp_payload(payload: bytes, fmt: str) -> bytes:
     return _png_to_webp_bytes(payload) if fmt == "webp" else payload
+
+
+def _image_payload_as_format(payload: bytes, source_media_type: str, fmt: str) -> bytes:
+    if fmt == "pdf":
+        if source_media_type == "application/pdf":
+            return payload
+        return png_to_pdf_bytes(_image_payload_as_png(payload))
+    if fmt == "webp":
+        if source_media_type == "image/webp":
+            return payload
+        return _png_to_webp_bytes(_image_payload_as_png(payload))
+    if source_media_type == "image/png":
+        return payload
+    return _image_payload_as_png(payload)
+
+
+def _image_payload_as_png(payload: bytes) -> bytes:
+    image = Image.open(io.BytesIO(payload))
+    if image.mode not in {"RGB", "RGBA"}:
+        image = image.convert("RGBA")
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()
 
 
 def _image_media_type(fmt: str) -> str:
@@ -391,41 +964,53 @@ def download_resource(resource_id: str):
     )
 
 
+@app.head("/")
 @app.get("/")
 def serve_frontend():
     return _serve_static_page("index.html")
 
 
+@app.head("/eqtl")
+@app.head("/eqtl/")
 @app.get("/eqtl")
 @app.get("/eqtl/")
 def serve_eqtl_workspace():
     return _serve_static_page("eqtl.html")
 
 
+@app.head("/browse")
+@app.head("/browse/")
 @app.get("/browse")
 @app.get("/browse/")
 def serve_browse_workspace():
     return _serve_static_page("browse.html")
 
 
+@app.head("/about")
+@app.head("/about/")
 @app.get("/about")
 @app.get("/about/")
 def serve_about_page():
     return _serve_static_page("about.html")
 
 
+@app.head("/help")
+@app.head("/help/")
 @app.get("/help")
 @app.get("/help/")
 def serve_help_page():
     return _serve_static_page("help.html")
 
 
+@app.head("/trait-mr")
+@app.head("/trait-mr/")
 @app.get("/trait-mr")
 @app.get("/trait-mr/")
 def serve_trait_mr_page():
     return _serve_static_page("trait-mr.html")
 
 
+@app.head("/health")
 @app.get("/health")
 def health():
     atlas = _atlas()
@@ -436,11 +1021,9 @@ def health():
         status_options = sorted(_obs_string_series(obs, status_column).dropna().unique().tolist())
     return {
         "status": "ok",
-        "results_root": str(RESULTS_ROOT),
-        "h5ad_path": str(H5AD_PATH),
         "n_cells": len(obs),
-        "status_source_column": status_column,
-        "status_options": status_options,
+        "status_source_column_available": bool(status_column),
+        "status_option_count": len(status_options),
     }
 
 
@@ -474,7 +1057,7 @@ def query_mr_table(request: MRQueryRequest):
 
 @app.post("/api/mr/query-async")
 def start_mr_query_job(request: MRQueryRequest):
-    return _start_query_job("mr", lambda: _run_mr_query(request))
+    return _start_query_job("mr_query", request)
 
 
 @app.post("/api/browse/query")
@@ -487,7 +1070,7 @@ def query_browse_table(request: BrowseMRQueryRequest):
 
 @app.post("/api/browse/query-async")
 def start_browse_query_job(request: BrowseMRQueryRequest):
-    return _start_query_job("browse", lambda: _run_browse_query(request))
+    return _start_query_job("browse_query", request)
 
 
 @app.post("/api/trait-mr/query")
@@ -500,12 +1083,52 @@ def query_trait_mr_table(request: TraitMRQueryRequest):
 
 @app.post("/api/trait-mr/query-async")
 def start_trait_mr_query_job(request: TraitMRQueryRequest):
-    return _start_query_job("trait-mr", lambda: _run_trait_mr_query(request))
+    return _start_query_job("trait_mr_query", request)
 
 
 @app.get("/api/query-jobs/{job_id}")
 def get_query_job(job_id: str):
     return _query_job_payload(job_id)
+
+
+@app.get("/api/query-jobs/{job_id}/result")
+def get_query_job_result(job_id: str):
+    try:
+        payload = _job_store().read_result(job_id)
+    except JobNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except JobResultNotReady as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return JSONResponse(
+        payload,
+        headers={"Cache-Control": "private, max-age=86400, immutable"},
+    )
+
+
+@app.post("/api/plot-jobs")
+def start_plot_render_job(request: PlotJobRequest):
+    return _start_plot_job(request)
+
+
+@app.get("/api/plot-jobs/{job_id}")
+def get_plot_render_job(job_id: str):
+    return _query_job_payload(job_id)
+
+
+@app.get("/api/plot-jobs/{job_id}/asset")
+def get_plot_render_job_asset(job_id: str, fmt: Optional[str] = Query(None)):
+    try:
+        content, media_type, _filename = _job_store().read_asset_result(job_id)
+    except JobNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except JobResultNotReady as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if fmt:
+        if fmt not in {"png", "pdf", "webp"}:
+            raise HTTPException(status_code=404, detail=f"Unsupported plot format: {fmt}")
+        content = _image_payload_as_format(content, media_type, fmt)
+        media_type = _image_media_type(fmt)
+    return Response(content=content, media_type=media_type, headers={"Cache-Control": "private, max-age=86400"})
 
 
 def _run_mr_query(request: MRQueryRequest) -> dict:
@@ -884,28 +1507,16 @@ def export_mr_ai_markdown(
     status: Optional[str] = Query(None),
     celltype: Optional[List[str]] = Query(None),
 ):
-    request = {
-        "dataset_id": dataset_id,
-        "gene": gene,
-        "significance_mode": significance_mode,
-        "significance_threshold": significance_threshold,
-        "methods": methods.split(","),
-        "organ": organ or [],
-        "status": status or "",
-        "celltype": celltype or [],
-    }
-    query = _catalog().query_dataset(dataset_id, significance_mode, significance_threshold, methods.split(","))
-    gene_upper = gene.strip().upper()
-    gene_rows = [row for row in query.get("rows", []) if str(row.get("gene") or "").strip().upper() == gene_upper]
-    values = build_eqtl_single_cell_values(
-        request=request,
-        query=query,
-        gene=gene.strip(),
-        gene_rows=gene_rows,
-        expression_summary=_gene_expression_summary(gene),
-        source_url="/static/eqtl.html",
+    markdown = _build_mr_ai_markdown(
+        dataset_id=dataset_id,
+        gene=gene,
+        significance_mode=significance_mode,
+        significance_threshold=significance_threshold,
+        methods=methods,
+        organ=organ,
+        status=status,
+        celltype=celltype,
     )
-    markdown = render_template(_ai_template_path("eqtl_single_cell_ai_report_template.md"), values)
     return _markdown_response(markdown, f"NEN-MRdb_eqtl_single_cell_{_safe_download_token(gene)}.md")
 
 
@@ -921,32 +1532,17 @@ def export_browse_ai_markdown(
     status: Optional[str] = Query(None),
     celltype: Optional[List[str]] = Query(None),
 ):
-    selected_dataset_ids = dataset_ids.split(",") if dataset_ids else []
-    request = {
-        "gene": gene,
-        "dataset_id": dataset_id,
-        "dataset_ids": selected_dataset_ids,
-        "significance_mode": significance_mode,
-        "significance_threshold": significance_threshold,
-        "methods": methods.split(","),
-        "organ": organ or [],
-        "status": status or "",
-        "celltype": celltype or [],
-    }
-    query = _catalog().query_gene_across_datasets(
-        gene,
-        _browse_dataset_scope(dataset_id, selected_dataset_ids),
-        significance_mode,
-        significance_threshold,
-        methods.split(","),
+    markdown = _build_browse_ai_markdown(
+        gene=gene,
+        dataset_id=dataset_id,
+        dataset_ids=dataset_ids,
+        significance_mode=significance_mode,
+        significance_threshold=significance_threshold,
+        methods=methods,
+        organ=organ,
+        status=status,
+        celltype=celltype,
     )
-    values = build_gene_browse_values(
-        request=request,
-        query=query,
-        expression_summary=_gene_expression_summary(gene),
-        source_url="/static/browse.html",
-    )
-    markdown = render_template(_ai_template_path("gene_browse_ai_report_template.md"), values)
     return _markdown_response(markdown, f"NEN-MRdb_gene_browse_{_safe_download_token(gene)}.md")
 
 
@@ -958,24 +1554,33 @@ def export_trait_mr_ai_markdown(
     significance_threshold: Optional[float] = Query(None),
     methods: str = Query("ALL"),
 ):
-    request = {
-        "dataset_id": dataset_id,
-        "iv_strength": iv_strength,
-        "significance_mode": significance_mode,
-        "significance_threshold": significance_threshold,
-        "methods": methods.split(","),
-    }
-    query = _trait_catalog().query_dataset(
-        dataset_id,
-        significance_mode,
-        significance_threshold,
-        methods.split(","),
+    markdown, report_scope = _build_trait_mr_ai_markdown(
+        dataset_id=dataset_id,
         iv_strength=iv_strength,
+        significance_mode=significance_mode,
+        significance_threshold=significance_threshold,
+        methods=methods,
     )
-    values = build_trait_mr_values(request=request, query=query, source_url="/static/trait-mr.html")
-    report_scope = values.get("trait_scope_name") or dataset_id
-    markdown = render_template(_ai_template_path("bidirectional_mr_ai_report_template.md"), values)
     return _markdown_response(markdown, f"NEN-MRdb_bidirectional_mr_{_safe_download_token(report_scope)}.md")
+
+
+@app.post("/api/ai-chat")
+def ai_chat(payload: AIChatRequest, request: FastAPIRequest):
+    context_markdown = _build_ai_chat_context(payload.module, payload.params)
+    _llm_config()
+    remaining = _consume_ai_chat_quota(request)
+    try:
+        result = _call_chat_completion(context_markdown, payload.messages)
+    except Exception:
+        _refund_ai_chat_quota(request)
+        raise
+    return {
+        "message": result["message"],
+        "model": result["model"],
+        "module": payload.module,
+        "remaining": remaining,
+        "daily_limit": LLM_DAILY_IP_LIMIT,
+    }
 
 
 @app.get("/api/gene/{gene}/context")
@@ -1083,22 +1688,67 @@ def _get_gene_literature(gene: str) -> dict:
         "count": None,
         "pubmed_url": pubmed_url,
         "articles": [],
-        "source": "Europe PMC",
+        "source": "PubMed",
         "error": "",
     }
     try:
-        payload.update(_fetch_europe_pmc_literature(query, normalized_gene))
+        payload.update(_fetch_pubmed_literature(query))
     except Exception as exc:
-        logger.warning("Europe PMC literature lookup failed for %s: %s", normalized_gene, exc)
+        logger.warning("PubMed literature lookup failed for %s: %s", normalized_gene, exc)
         try:
-            payload.update(_fetch_crossref_literature(query, normalized_gene))
+            payload.update(_fetch_europe_pmc_literature(query, normalized_gene))
         except Exception as fallback_exc:
-            logger.warning("Crossref literature lookup failed for %s: %s", normalized_gene, fallback_exc)
-            payload["source"] = "Manual search"
-            payload["error"] = "Automated lookup could not be completed from this server. Open the search link to review records manually."
+            logger.warning("Europe PMC literature lookup failed for %s: %s", normalized_gene, fallback_exc)
+            try:
+                payload.update(_fetch_crossref_literature(query, normalized_gene))
+            except Exception as crossref_exc:
+                logger.warning("Crossref literature lookup failed for %s: %s", normalized_gene, crossref_exc)
+                payload["source"] = "Manual search"
+                payload["error"] = "Automated lookup could not be completed from this server. Open the search link to review records manually."
 
     _write_gene_literature_cache(normalized_gene, payload)
     return payload
+
+
+def _fetch_pubmed_literature(query: str) -> dict:
+    search_params = urlencode(
+        {
+            "db": "pubmed",
+            "term": query,
+            "retmode": "json",
+            "retmax": "8",
+            "sort": "relevance",
+        }
+    )
+    search_payload = _fetch_literature_json(
+        f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?{search_params}"
+    )
+    search_result = search_payload.get("esearchresult", {})
+    ids = [str(pmid) for pmid in search_result.get("idlist", []) if str(pmid)]
+    count = int(search_result.get("count") or 0)
+    articles: list[dict] = []
+    if ids:
+        summary_params = urlencode(
+            {
+                "db": "pubmed",
+                "id": ",".join(ids),
+                "retmode": "json",
+            }
+        )
+        summary_payload = _fetch_literature_json(
+            f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?{summary_params}"
+        )
+        result = summary_payload.get("result", {})
+        articles = [
+            _parse_pubmed_article(result.get(pmid) or {})
+            for pmid in ids
+            if _parse_pubmed_article(result.get(pmid) or {})
+        ]
+    return {
+        "count": count,
+        "source": "PubMed",
+        "articles": articles,
+    }
 
 
 def _read_gene_literature_cache(gene: str) -> Optional[dict]:
@@ -1162,6 +1812,31 @@ def _fetch_literature_json(url: str) -> dict:
             return json.loads(response.read().decode("utf-8"))
     except (TimeoutError, URLError, OSError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"Literature request failed: {exc}") from exc
+
+
+def _parse_pubmed_article(item: dict) -> Optional[dict]:
+    pmid = str(item.get("uid") or "").strip()
+    title = _clean_literature_text(item.get("title") or "")
+    if not title:
+        return None
+    doi = ""
+    article_ids = item.get("articleids") or []
+    if isinstance(article_ids, list):
+        for article_id in article_ids:
+            if isinstance(article_id, dict) and str(article_id.get("idtype") or "").lower() == "doi":
+                doi = str(article_id.get("value") or "").strip()
+                break
+    return {
+        "pmid": pmid,
+        "pmcid": "",
+        "doi": doi,
+        "title": title,
+        "journal": str(item.get("fulljournalname") or item.get("source") or "").strip(),
+        "year": _extract_year(str(item.get("pubdate") or item.get("epubdate") or "")),
+        "authors": _parse_pubmed_authors(item.get("authors") or [])[:3],
+        "url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/" if pmid else (f"https://doi.org/{doi}" if doi else ""),
+        "source": "PubMed",
+    }
 
 
 def _parse_europe_pmc_article(item: dict) -> Optional[dict]:
@@ -1292,6 +1967,19 @@ def _parse_crossref_authors(raw_authors: object) -> list[str]:
         given = str(item.get("given") or "").strip()
         family = str(item.get("family") or "").strip()
         name = " ".join(part for part in [given, family] if part)
+        if name:
+            names.append(name)
+    return names
+
+
+def _parse_pubmed_authors(raw_authors: object) -> list[str]:
+    if not isinstance(raw_authors, list):
+        return []
+    names = []
+    for item in raw_authors:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
         if name:
             names.append(name)
     return names
@@ -1499,7 +2187,7 @@ def _render_gene_plot(
     status: Optional[str],
     celltype: Sequence[str],
 ) -> bytes:
-    render_fmt = "png"
+    render_fmt = "pdf" if fmt == "pdf" else "png"
     if plot_name == "feature":
         mask = _build_mask(frame, organ, status, celltype)
         payload = render_single_cell_feature_figure(frame.loc[mask].copy(), gene=gene, fmt=render_fmt)
@@ -1508,12 +2196,14 @@ def _render_gene_plot(
         payload = render_single_cell_density_figure(frame.loc[mask].copy(), gene=gene, fmt=render_fmt)
     elif plot_name in {"organ", "status", "celltype"}:
         selected_value = {
-            "organ": organ[0] if len(organ) == 1 else "",
+            "organ": organ[0] if len(organ) == 1 and organ[0] not in {"", "ALL"} else "",
             "status": status or "",
             "celltype": normalize_celltype_label(celltype[0]) if len(celltype) == 1 else "",
         }[plot_name]
         mask = _build_mask(frame, organ, status, celltype)
         scoped = frame.loc[mask].copy()
+        if selected_value and plot_name in scoped.columns:
+            scoped["is_selected"] = scoped[plot_name].fillna("").astype(str) == str(selected_value)
         payload = render_single_cell_categorical_figure(
             scoped,
             group_key=plot_name,
@@ -1528,7 +2218,7 @@ def _render_gene_plot(
     else:
         raise HTTPException(status_code=404, detail=f"Unknown plot name: {plot_name}")
     if fmt == "pdf":
-        return png_to_pdf_bytes(payload)
+        return payload if payload.startswith(b"%PDF") else png_to_pdf_bytes(payload)
     if fmt == "webp":
         return _png_to_webp_bytes(payload)
     return payload
@@ -1594,7 +2284,8 @@ def _browse_dataset_plot_label(row: pd.Series) -> str:
     tumor = str(row.get("nen_cancer_type") or row.get("outcome") or "").strip()
     if not tumor:
         tumor = str(row.get("dataset_display_name") or row.get("project") or dataset_id or "Dataset").strip()
-    return f"{tumor} ({_browse_dataset_project_tag(dataset_id)})"
+    project_tag = str(row.get("dataset_project_tag") or "").strip() or _browse_dataset_project_tag(dataset_id)
+    return f"{tumor} ({project_tag})"
 
 
 def _browse_dataset_project_tag(dataset_id: str) -> str:
@@ -1602,7 +2293,7 @@ def _browse_dataset_project_tag(dataset_id: str) -> str:
         return "FinnGen C3"
     gcst_match = re.search(r"GCST\d+", dataset_id, flags=re.IGNORECASE)
     if gcst_match:
-        return gcst_match.group(0).upper()
+        return "GWAS Catalog"
     if "Mix_cancer" in dataset_id:
         return "GWAS Catalog"
     return dataset_id.replace(".csv", "") or "Dataset"

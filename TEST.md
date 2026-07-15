@@ -5,11 +5,11 @@ This file records the minimum reproducible checks for the runnable MVP milestone
 ## Environment
 
 ```bash
-conda activate spatial
-cd /home/charles/MR/visualization
-export SCMR_RESULTS_ROOT=/home/charles/MR/MR_analysis/results
-export SCMR_TRAIT_RESULTS_ROOT=/home/charles/MR/MR_analysis/results/双病
-export SCMR_H5AD_PATH=/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad
+conda activate NEN
+cd <repo-root>
+export SCMR_RESULTS_ROOT=/data/NEN-MR/MR_analysis/results
+export SCMR_TRAIT_RESULTS_ROOT=/data/NEN-MR/MR_analysis/results/双病
+export SCMR_H5AD_PATH=/data/NEN-MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad
 export SCMR_FONT_THEME=times
 ```
 
@@ -59,7 +59,7 @@ Expected:
 ## 3. Service Startup Smoke
 
 ```bash
-cd /home/charles/MR/visualization
+cd <repo-root>
 python3 visualization_app/run.py --host 127.0.0.1 --port 18080
 ```
 
@@ -70,7 +70,7 @@ Expected:
 ## 3.5 Deployment Asset Smoke
 
 ```bash
-cd /home/charles/MR/visualization
+cd <repo-root>
 python3 visualization_app/run.py --help
 bash scripts/install_systemd_service.sh --help
 systemd-analyze verify deploy/systemd/scmr-visualization.service
@@ -282,7 +282,7 @@ PY
 ```
 
 Expected:
-- query succeeds against `/home/charles/MR/MR_analysis/results/双病`
+- query succeeds against `/data/NEN-MR/MR_analysis/results/双病`
 - the response resolves the selected dataset family plus the chosen `-6` or `-8` instrument file
 - `direction` is present in the returned rows and the figure/export hrefs include `iv_strength`
 
@@ -299,7 +299,7 @@ For the FinnGen+UKB extension, repeat with:
 ```
 
 Expected:
-- query succeeds against `/home/charles/MR/MR_analysis/results/finngen_ukb`
+- query succeeds against `/data/NEN-MR/MR_analysis/results/finngen_ukb`
 - the response resolves `C3_LUNG_NEUROENDO_EXALLC_1e-06.csv`
 - the dataset remains grouped with the `1e-08` option in the frontend threshold selector
 
@@ -320,7 +320,7 @@ After opening `/trait-mr` in the browser:
 Run on the Linux host with `sudo`:
 
 ```bash
-cd /home/charles/MR/visualization
+cd <repo-root>
 bash scripts/install_systemd_service.sh
 sudo systemctl is-enabled scmr-visualization.service
 sudo systemctl status --no-pager scmr-visualization.service

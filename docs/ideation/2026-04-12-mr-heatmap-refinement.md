@@ -6,9 +6,9 @@ Status: ideation
 
 ## Grounding
 
-The current heatmap is generated in [visualization_app/backend/simple_render.py](/home/charles/MR/visualization/visualization_app/backend/simple_render.py:628) for the R path and [simple_render.py](/home/charles/MR/visualization/visualization_app/backend/simple_render.py:820) for the PIL fallback.
+The current heatmap is generated in [visualization_app/backend/simple_render.py](<repo-root>/visualization_app/backend/simple_render.py:628) for the R path and [simple_render.py](<repo-root>/visualization_app/backend/simple_render.py:820) for the PIL fallback.
 
-The exported table is built in [simple_render.py](/home/charles/MR/visualization/visualization_app/backend/simple_render.py:1108) with exactly five columns:
+The exported table is built in [simple_render.py](<repo-root>/visualization_app/backend/simple_render.py:1108) with exactly five columns:
 
 - `P`
 - `FDR`
@@ -29,7 +29,7 @@ The current R implementation is a straight `ggplot2` tile matrix with:
 - identity colors
 - a small inline note saying gray tiles flag caution
 
-The current frontend copy in [visualization_app/static/eqtl.html](/home/charles/MR/visualization/visualization_app/static/eqtl.html:331) already frames this as a sensitivity-analysis panel, so the visual bar should be closer to a paper figure than to a generic dashboard heatmap.
+The current frontend copy in [visualization_app/static/eqtl.html](<repo-root>/visualization_app/static/eqtl.html:331) already frames this as a sensitivity-analysis panel, so the visual bar should be closer to a paper figure than to a generic dashboard heatmap.
 
 ## What Feels Weak
 

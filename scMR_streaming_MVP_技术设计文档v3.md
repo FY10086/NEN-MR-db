@@ -503,7 +503,7 @@ sequenceDiagram
 
 ### 数据来源
 
-- 数据目录固定为：`/home/charles/MR/MR_analysis/results`
+- 数据目录固定为：`/data/NEN-MR/MR_analysis/results`
 - 首页数据集列表仅纳入**文件名前缀不为 `filter`** 的结果文件
 - 当前 MVP 直接把“一个 MR 结果文件”视为一个可选 dataset
 
@@ -526,7 +526,7 @@ sequenceDiagram
   - `Simple mode`
   - `Weighted mode`
   - `Wald ratio`
-- 选项来源以 `/home/charles/MR/MR_analysis/results/eQTL_GCST004746_Lung_cancer.csv` 的 `method` 列去重结果为准
+- 选项来源以 `/data/NEN-MR/MR_analysis/results/eQTL_GCST004746_Lung_cancer.csv` 的 `method` 列去重结果为准
 - `ALL` 为互斥选项；一旦选择 `ALL`，其它 6 个方法不再单独生效
 
 ### 显著性筛选规则
@@ -635,7 +635,7 @@ MVP 结果表至少展示：
 - 以下文件名当前不做自动器官映射：
   - `*RECTUM*`
   - `*COLORECTAL*`
-- 若无法映射到 `/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad` 中现有 `organ` 值，则单细胞区先显示：
+- 若无法映射到 `/data/NEN-MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad` 中现有 `organ` 值，则单细胞区先显示：
   - `Single-cell data for this cancer type is not available yet.`
 - 对 `(Mixed) Pan-cancer`，`ALL` 不是回退，而是正式默认器官范围
 - 其余未映射场景仍保留 `organ = ALL` 的手动切换入口，但**不自动回退到 ALL**，避免把跨器官图误当作癌种对应证据
@@ -644,7 +644,7 @@ MVP 结果表至少展示：
 
 ### 单细胞数据源
 
-- 固定对象：`/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad`
+- 固定对象：`/data/NEN-MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad`
 - 当前 MVP 仅依赖以下 `obs` 字段：
   - `organ`
   - `condition_group`

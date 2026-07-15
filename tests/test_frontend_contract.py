@@ -189,7 +189,7 @@ class FrontendContractTests(unittest.TestCase):
             "Project Forest Plot",
             "Interpretation figures for the active MR result set",
             "Each row treats the selected gene expression feature as the exposure",
-            "In the sensitivity heatmap, values below 0.05 now use one highlighted swatch",
+            "In the sensitivity heatmap, values below 0.05 are shown using a distinct highlight color",
         ]
         for token in required_html:
             with self.subTest(token=token):

@@ -3,12 +3,12 @@
     奥卡姆剃刀原则
 
 目标：
-    参考/home/charles/MR/visualization/cellxgene项目（2GB内存服务器架设百万单细胞图谱展示）和scMR_streaming_MVP_技术设计文档v3.md，用于为约 **20 万细胞** 的单细胞数据提供低内存、近即时响应的可视化与 MR 证据联动展示能力。展示页面为纯英文。
+    参考<repo-root>/cellxgene项目（2GB内存服务器架设百万单细胞图谱展示）和scMR_streaming_MVP_技术设计文档v3.md，用于为约 **20 万细胞** 的单细胞数据提供低内存、近即时响应的可视化与 MR 证据联动展示能力。展示页面为纯英文。
 
 
 
 环境管理：
-    默认python环境为conda activate spatial
+    默认python环境为conda activate NEN
 
 
 
@@ -49,7 +49,7 @@
     - 肿瘤数据集选择框：home/charles/MR/MR_analysis/results，这里除外前缀带filter。其它文件中命名包含‘C3’的命名为“finngen-cancertype”，剩下的是“GWAScatalog-{提取"eQTL_" 后，到"_cancer"为结尾，"Mix_cancer"替换为"Pan-cancer"}”。
     - MR方法筛选（ALL或5种方法多选）
         ALL
-        /home/charles/MR/MR_analysis/results/eQTL_GCST004746_Lung_cancer.csv结果中method列的5中方法作为选项
+        /data/NEN-MR/MR_analysis/results/eQTL_GCST004746_Lung_cancer.csv结果中method列的5中方法作为选项
         
     - 显著性（单选）
 
@@ -64,7 +64,7 @@
     最后进入界面，基于result进行可视化展示表格及可视化eqtl结果（森林图等）可供下载。
 
     表格中每个gene设置超链接，对应该基因在单细胞数据中的分布情况。
-    单细胞数据来源：/home/charles/MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad
+    单细胞数据来源：/data/NEN-MR/MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad
     
     以organ进行癌种选择（对应器官），ALL则展示全体对象；如果MR的癌种对应单细胞结果不存在，则输出：暂时缺少该癌种单细胞数据，敬请期待。
     

@@ -1,19 +1,24 @@
 [Unit]
-Description=scMR Visualization FastAPI service
-After=network-online.target
-Wants=network-online.target
+Description=NENMRdb FastAPI backend
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target wg-quick@wg0.service
 
 [Service]
 Type=simple
-User=charles
-Group=charles
-WorkingDirectory=/home/charles/MR/visualization
+User=scmr
+Group=scmr
+WorkingDirectory=/opt/NEN-MR-db
 EnvironmentFile=/etc/default/scmr-visualization
-ExecStart=/home/charles/anaconda3/bin/conda run --no-capture-output -n spatial python /home/charles/MR/visualization/visualization_app/run.py --host ${SCMR_HOST} --port ${SCMR_PORT} --workers ${SCMR_WORKERS}
+ExecStart=/usr/bin/env python3 /opt/NEN-MR-db/visualization_app/run.py --host ${SCMR_HOST} --port ${SCMR_PORT} --workers ${SCMR_WORKERS}
 Restart=always
 RestartSec=5
 KillSignal=SIGINT
 TimeoutStopSec=30
+UMask=027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadOnlyPaths=/data/NEN-MR/MR_analysis /data/NEN-MR/MR-scdata /data/NEN-MR/MR-raw
 StandardOutput=journal
 StandardError=journal
 

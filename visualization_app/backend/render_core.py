@@ -7,6 +7,7 @@ import io
 import logging
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from typing import List, Optional, Sequence, Tuple
@@ -58,14 +59,16 @@ logger = logging.getLogger(__name__)
 
 FONT_THEME = os.environ.get("SCMR_FONT_THEME", "times").strip().lower()
 R_RENDER_TIMEOUT_SECONDS = float(os.environ.get("SCMR_R_RENDER_TIMEOUT_SECONDS", "45"))
+DEFAULT_RSCRIPT = os.path.join(os.path.dirname(sys.executable), "Rscript")
+RSCRIPT_BIN = os.environ.get("SCMR_RSCRIPT", DEFAULT_RSCRIPT if os.path.exists(DEFAULT_RSCRIPT) else "Rscript")
 if FONT_THEME == "times":
     PIL_UI_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusRoman-Regular.otf"
     PIL_UI_BOLD_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusRoman-Bold.otf"
-    R_UI_FAMILY = "Nimbus Roman"
+    R_UI_FAMILY = "serif"
 else:
     PIL_UI_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusSans-Regular.otf"
     PIL_UI_BOLD_FONT = "/usr/share/fonts/opentype/urw-base35/NimbusSans-Bold.otf"
-    R_UI_FAMILY = "Nimbus Sans"
+    R_UI_FAMILY = "sans"
 
 
 def compose_dashboard_png(tiles: List[Tuple[str, bytes]], width: int = 1280, height: int = 1280, columns: int = 2) -> bytes:
@@ -152,7 +155,7 @@ def _render_r_figure(
         export.to_csv(data_path, index=False)
         try:
             completed = subprocess.run(
-                ["Rscript", script_path, data_path, out_path, str(width), str(height), fmt, title, subtitle],
+                [RSCRIPT_BIN, script_path, data_path, out_path, str(width), str(height), fmt, title, subtitle],
                 check=True,
                 capture_output=True,
                 text=True,

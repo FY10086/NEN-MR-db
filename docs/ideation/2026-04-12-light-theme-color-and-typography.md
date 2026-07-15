@@ -8,7 +8,7 @@ Status: ideation
 
 There was no existing `docs/ideation/` or `docs/solutions/` material for this topic in the current repository.
 
-The current light theme is implemented as an override block in [visualization_app/static/css/style.css](/home/charles/MR/visualization/visualization_app/static/css/style.css:1839). The strongest signals from the current code are:
+The current light theme is implemented as an override block in [visualization_app/static/css/style.css](<repo-root>/visualization_app/static/css/style.css:1839). The strongest signals from the current code are:
 
 - Light mode already has a coherent paper-green base, so the problem is not brand direction.
 - Surface hierarchy is too compressed: `brand-block`, `sidebar-panel`, `section-card`, `ribbon-card`, `dataset-card`, and `portal-module-card-primary` all sit in a narrow pale range.
@@ -228,7 +228,7 @@ Focus: `eQTL & SC` dataset cards in `Light` mode, especially active cards such a
 
 This is a concrete component-level failure inside the broader light-theme system.
 
-The relevant CSS is in [visualization_app/static/css/style.css](/home/charles/MR/visualization/visualization_app/static/css/style.css:1318) and [style.css](/home/charles/MR/visualization/visualization_app/static/css/style.css:2177):
+The relevant CSS is in [visualization_app/static/css/style.css](<repo-root>/visualization_app/static/css/style.css:1318) and [style.css](<repo-root>/visualization_app/static/css/style.css:2177):
 
 - base badge: `.dataset-sc-badge.sc-available`
 - active dark-card override: `.dataset-card.active .dataset-sc-badge.sc-available`
@@ -331,7 +331,7 @@ The key mismatch is visible between:
 - shared light surfaces such as `html[data-theme="light"] .section-card`
 - page-specific dark components such as `.about-section-framed`, `.stats-group`, `.stats-card`, `.about-stat-panel`, and `.about-contact-card`
 
-The relevant CSS lives in [visualization_app/static/css/style.css](/home/charles/MR/visualization/visualization_app/static/css/style.css:796) and the shared light override block at [style.css](/home/charles/MR/visualization/visualization_app/static/css/style.css:1942).
+The relevant CSS lives in [visualization_app/static/css/style.css](<repo-root>/visualization_app/static/css/style.css:796) and the shared light override block at [style.css](<repo-root>/visualization_app/static/css/style.css:1942).
 
 The concrete issue is:
 

@@ -1,8 +1,8 @@
 # NEN-MRdb 项目组成、当前进度与 Figure 1A workflow 绘图说明
 
 更新日期：2026-06-29
-项目服务器路径：`/home/charles/MR`
-网站工程路径：`/home/charles/MR/visualization`
+项目服务器路径：`/data/NEN-MR`
+网站工程路径：`<repo-root>`
 当前在线服务：`http://127.0.0.1:18080/`（服务器内访问）
 
 ---
@@ -17,14 +17,14 @@ NEN-MRdb 是一个面向神经内分泌肿瘤（neuroendocrine neoplasms, NENs�
 
 ## 2. 项目总体组成
 
-项目根目录 `/home/charles/MR` 下主要分为四部分：
+项目根目录 `/data/NEN-MR` 下主要分为四部分：
 
 | 模块 | 路径 | 作用 | 当前状态 |
 |---|---|---|---|
-| 原始数据与规范层 | `/home/charles/MR/MR-raw` | 记录数据源、NEN outcome 定义、数据许可、manifest、pipeline 规范、FinnGen 接入 runbook | 已有完整规范文档和配置基线 |
-| MR 结果层 | `/home/charles/MR/MR_analysis` | 保存 eQTL-MR、双向 trait MR、FinnGen+UKB MR、release 下载包等结果 | 已有可被网站读取的结果表和发布包 |
-| 单细胞图谱层 | `/home/charles/MR/MR-scdata` | 保存四器官 NEN/normal 单细胞 atlas、Seurat/H5AD 对象、QC 与注释过程 | final atlas 已完成并接入网站 |
-| 网站与交互展示层 | `/home/charles/MR/visualization` | FastAPI 后端、静态前端、图形渲染、下载接口、帮助页、AI 报告导出 | 已形成可运行 v1/MVP 数据库网站 |
+| 原始数据与规范层 | `/data/NEN-MR/MR-raw` | 记录数据源、NEN outcome 定义、数据许可、manifest、pipeline 规范、FinnGen 接入 runbook | 已有完整规范文档和配置基线 |
+| MR 结果层 | `/data/NEN-MR/MR_analysis` | 保存 eQTL-MR、双向 trait MR、FinnGen+UKB MR、release 下载包等结果 | 已有可被网站读取的结果表和发布包 |
+| 单细胞图谱层 | `/data/NEN-MR/MR-scdata` | 保存四器官 NEN/normal 单细胞 atlas、Seurat/H5AD 对象、QC 与注释过程 | final atlas 已完成并接入网站 |
+| 网站与交互展示层 | `<repo-root>` | FastAPI 后端、静态前端、图形渲染、下载接口、帮助页、AI 报告导出 | 已形成可运行 v1/MVP 数据库网站 |
 
 ---
 
@@ -34,7 +34,7 @@ NEN-MRdb 是一个面向神经内分泌肿瘤（neuroendocrine neoplasms, NENs�
 
 ### 3.1 关键文档
 
-路径：`/home/charles/MR/MR-raw/docs`
+路径：`/data/NEN-MR/MR-raw/docs`
 
 重要文档包括：
 
@@ -47,7 +47,7 @@ NEN-MRdb 是一个面向神经内分泌肿瘤（neuroendocrine neoplasms, NENs�
 
 ### 3.2 配置与 pipeline
 
-路径：`/home/charles/MR/MR-raw/configs` 和 `/home/charles/MR/MR-raw/pipelines`
+路径：`/data/NEN-MR/MR-raw/configs` 和 `/data/NEN-MR/MR-raw/pipelines`
 
 已存在的配置类别：
 
@@ -76,7 +76,7 @@ pipeline 文档从 `00_bootstrap` 到 `90_publish`，覆盖获取、标准化、
 
 ### 4.1 eQTL-MR 结果
 
-路径：`/home/charles/MR/MR_analysis/results`
+路径：`/data/NEN-MR/MR_analysis/results`
 
 当前根目录下有 10 个 eQTL-MR 主结果 CSV，每个约 5.9–6.2 万行，字段包括：
 
@@ -116,8 +116,8 @@ pipeline 文档从 `00_bootstrap` 到 `90_publish`，覆盖获取、标准化、
 
 路径：
 
-- `/home/charles/MR/MR_analysis/results/双病`
-- `/home/charles/MR/MR_analysis/results/finngen_ukb`
+- `/data/NEN-MR/MR_analysis/results/双病`
+- `/data/NEN-MR/MR_analysis/results/finngen_ukb`
 
 当前网站接入的双向 MR dataset family 数量：10 个。
 
@@ -149,7 +149,7 @@ pipeline 文档从 `00_bootstrap` 到 `90_publish`，覆盖获取、标准化、
 
 ### 4.3 发布下载包
 
-路径：`/home/charles/MR/MR_analysis/results/downloads`
+路径：`/data/NEN-MR/MR_analysis/results/downloads`
 
 当前已有发布包：
 
@@ -170,12 +170,12 @@ pipeline 文档从 `00_bootstrap` 到 `90_publish`，覆盖获取、标准化、
 
 final atlas 路径：
 
-- QS：`/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.qs`
-- H5AD：`/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad`
+- QS：`/data/NEN-MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.qs`
+- H5AD：`/data/NEN-MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad`
 
 当前网站实际读取 H5AD：
 
-`/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad`
+`/data/NEN-MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad`
 
 服务健康检查显示：
 
@@ -248,7 +248,7 @@ final atlas 路径：
 
 ### 6.1 技术结构
 
-网站工程路径：`/home/charles/MR/visualization`
+网站工程路径：`<repo-root>`
 
 核心组成：
 
@@ -308,8 +308,8 @@ Help 页面截图素材：32 个。
 ```json
 {
   "status": "ok",
-  "results_root": "/home/charles/MR/MR_analysis/results",
-  "h5ad_path": "/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad",
+  "results_root": "/data/NEN-MR/MR_analysis/results",
+  "h5ad_path": "/data/NEN-MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad",
   "n_cells": 171430,
   "status_source_column": "status",
   "status_options": ["Normal", "Tumor"]
@@ -570,14 +570,14 @@ flowchart LR
 
 本说明主要依据以下当前项目文件与接口整理：
 
-- `/home/charles/MR/visualization/README.md`
-- `/home/charles/MR/MR-raw/docs/*.md`
-- `/home/charles/MR/MR_analysis/results/*.csv`
-- `/home/charles/MR/MR_analysis/results/双病/*.csv`
-- `/home/charles/MR/MR_analysis/results/finngen_ukb/*.csv`
-- `/home/charles/MR/MR_analysis/results/downloads/*`
-- `/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad`
-- `/home/charles/MR/visualization/visualization_app/backend/api.py`
-- `/home/charles/MR/visualization/visualization_app/static/*.html`
-- `/home/charles/MR/visualization/tests/*.py`
+- `<repo-root>/README.md`
+- `/data/NEN-MR/MR-raw/docs/*.md`
+- `/data/NEN-MR/MR_analysis/results/*.csv`
+- `/data/NEN-MR/MR_analysis/results/双病/*.csv`
+- `/data/NEN-MR/MR_analysis/results/finngen_ukb/*.csv`
+- `/data/NEN-MR/MR_analysis/results/downloads/*`
+- `/data/NEN-MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad`
+- `<repo-root>/visualization_app/backend/api.py`
+- `<repo-root>/visualization_app/static/*.html`
+- `<repo-root>/tests/*.py`
 - 服务健康检查：`http://127.0.0.1:18080/health`

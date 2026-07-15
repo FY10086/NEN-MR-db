@@ -99,7 +99,7 @@ The dataset statistics in `docs/ideation/2026-04-24-subset-umap-dataset-statisti
 ### Deferred to Implementation
 
 - Exact UMAP dependency: Determine whether `umap-learn` is available in the deployment environment; if missing, add it to environment documentation or implement a controlled dependency check.
-- Exact runtime timeout: Start with a conservative default and tune after measuring real subset computations in the `spatial` environment.
+- Exact runtime timeout: Start with a conservative default and tune after measuring real subset computations in the `NEN` environment.
 - Exact cache serialization format: Prefer Parquet when available; otherwise use compressed NumPy or CSV to avoid adding a heavy dependency just for caching.
 
 ## High-Level Technical Design

@@ -107,10 +107,12 @@ def _render_mr_volcano_with_r(export: pd.DataFrame, width: int, height: int, fmt
         volcano_data <- read.csv(data_path, stringsAsFactors = FALSE)
         save_plot <- function(plot_object) {
           if (file_format == "pdf") {
-            ggsave(filename = out_path, plot = plot_object, device = "pdf", width = width_px / 100, height = height_px / 100, units = "in", bg = "white")
+            cairo_pdf(out_path, width = width_px / 100, height = height_px / 100, bg = "white")
           } else {
-            ggsave(filename = out_path, plot = plot_object, device = "png", width = width_px / 100, height = height_px / 100, units = "in", dpi = 100, bg = "white")
+            png(out_path, width = width_px, height = height_px, units = "px", res = 100, bg = "white")
           }
+          print(plot_object)
+          dev.off()
         }
         if (nrow(volcano_data) == 0) {
           p_empty <- ggplot() + annotate("text", x = 0, y = 0.1, label = plot_title, size = 10, family = "__R_UI_FAMILY__", fontface = "bold", colour = "#102033") + annotate("text", x = 0, y = -0.28, label = "No eligible MR effect-size rows are available for the current volcano view.", size = 6.2, family = "__R_UI_FAMILY__", colour = "#64748b") + xlim(-1, 1) + ylim(-1, 1) + theme_void()
@@ -148,6 +150,14 @@ def _render_mr_volcano_with_r(export: pd.DataFrame, width: int, height: int, fmt
         highlight_label_data <- subset(label_data, label_group == "highlight")
         top_hit_data <- subset(volcano_data, category == "Top hits")
         highlight_point_data <- subset(volcano_data, category == "Selected")
+        if (file_format == "pdf" && !requireNamespace("ggrastr", quietly = TRUE)) {
+          stop("ggrastr is required for rasterized MR volcano PDF point layers")
+        }
+        base_point_layer <- if (file_format == "pdf") {
+          ggrastr::geom_point_rast(aes(colour = category), size = 2.2, alpha = 0.82, raster.dpi = 120)
+        } else {
+          geom_point(aes(colour = category), size = 2.2, alpha = 0.82)
+        }
         beta_breaks <- seq(-x_cap, x_cap, length.out = 5)
         beta_break_labels <- vapply(beta_breaks, clean_number, character(1))
         add_label_layer <- function(plot_object, data_frame, label_colour, label_fill, label_size) {
@@ -156,7 +166,7 @@ def _render_mr_volcano_with_r(export: pd.DataFrame, width: int, height: int, fmt
         }
         p_volcano <- ggplot(volcano_data, aes(x = beta_plot, y = neg_log10_p)) +
           geom_hline(yintercept = -log10(__VOLCANO_P_CUTOFF__), linetype = "dashed", linewidth = 0.65, colour = "#98A2B3") +
-          geom_point(aes(colour = category), size = 2.2, alpha = 0.82) +
+          base_point_layer +
           geom_point(data = top_hit_data, inherit.aes = FALSE, aes(x = beta_plot, y = neg_log10_p), size = 3.5, shape = 21, stroke = 0.6, fill = "#e6dcc8", colour = "#9d8969", alpha = 0.95, show.legend = FALSE) +
           geom_point(data = highlight_point_data, inherit.aes = FALSE, aes(x = beta_plot, y = neg_log10_p), size = 4.4, shape = 21, stroke = 0.9, fill = "#d7e6de", colour = "#5d7f72", alpha = 1.0, show.legend = FALSE) +
           scale_color_manual(values = c("NS" = "#C7CDD4", "Negative" = "#8EA6C9", "Positive" = "#D3A27F", "Top hits" = "#9d8969", "Selected" = "#5d7f72")) +

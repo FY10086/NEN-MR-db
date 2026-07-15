@@ -61,6 +61,22 @@ def build_dataset_display_name(filename: str) -> str:
     return f"GWAScatalog-{cancer_label}"
 
 
+def dataset_source_label(dataset_id: str) -> str:
+    token = str(dataset_id or "")
+    if "C3_" in token:
+        return "FinnGen"
+    if "GCST" in token.upper() or "Mix_cancer" in token:
+        return "GWAS Catalog"
+    return "GWAS Catalog"
+
+
+def dataset_project_tag(dataset_id: str) -> str:
+    source = dataset_source_label(dataset_id)
+    if source == "FinnGen":
+        return "FinnGen C3"
+    return "GWAS Catalog"
+
+
 def split_trait_dataset_filename(filename: str) -> tuple[str, str]:
     match = TRAIT_IV_PATTERN.search(filename)
     if not match:
@@ -239,6 +255,8 @@ class MRCatalog:
                     {
                         "dataset_id": csv_path.name,
                         "display_name": build_dataset_display_name(csv_path.name),
+                        "dataset_source": dataset_source_label(csv_path.name),
+                        "dataset_project_tag": dataset_project_tag(csv_path.name),
                         "default_organ": default_organ_for_dataset(csv_path.name) or "",
                     }
                 )
@@ -315,6 +333,8 @@ class MRCatalog:
                 sanitized = {key: self._sanitize_value(value) for key, value in row.items()}
                 sanitized["dataset_id"] = dataset["dataset_id"]
                 sanitized["dataset_display_name"] = dataset.get("display_name") or build_dataset_display_name(dataset["dataset_id"])
+                sanitized["dataset_source"] = dataset.get("dataset_source") or dataset_source_label(dataset["dataset_id"])
+                sanitized["dataset_project_tag"] = dataset.get("dataset_project_tag") or dataset_project_tag(dataset["dataset_id"])
                 sanitized["project"] = _browse_project_label(dataset["dataset_id"], sanitized["dataset_display_name"])
                 sanitized["default_organ"] = dataset.get("default_organ") or default_organ_for_dataset(dataset["dataset_id"]) or ""
                 if "outcome" in sanitized:
@@ -392,6 +412,8 @@ class TraitMRCatalog(MRCatalog):
                     {
                         "dataset_id": dataset_id,
                         "display_name": build_trait_dataset_display_name(csv_path.name),
+                        "dataset_source": dataset_source_label(dataset_id),
+                        "dataset_project_tag": dataset_project_tag(dataset_id),
                         "default_organ": default_organ_for_dataset(dataset_id) or "",
                         "iv_strength_options": [],
                         "dataset_files": {},

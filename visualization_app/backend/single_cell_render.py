@@ -132,10 +132,12 @@ def render_single_cell_feature_figure(
 
         save_plot <- function(plot_object) {
           if (fmt == "pdf") {
-            ggsave(filename = out_path, plot = plot_object, device = "pdf", width = width_px / 100, height = height_px / 100, units = "in", bg = "white")
+            cairo_pdf(out_path, width = width_px / 100, height = height_px / 100, bg = "white")
           } else {
-            ggsave(filename = out_path, plot = plot_object, device = "png", width = width_px / 100, height = height_px / 100, units = "in", dpi = 100, bg = "white")
+            png(out_path, width = width_px, height = height_px, units = "px", res = 100, bg = "white")
           }
+          print(plot_object)
+          dev.off()
         }
 
         if (!nrow(plot_data)) {
@@ -144,10 +146,16 @@ def render_single_cell_feature_figure(
             theme_void()
         } else {
           plot_data <- plot_data[order(plot_data$expression), ]
+          point_layer <- if (fmt == "pdf") {
+            ggrastr::geom_point_rast(size = 0.24, alpha = 0.95, raster.dpi = 200)
+          } else {
+            geom_point(size = 0.24, alpha = 0.95)
+          }
           p <- ggplot(plot_data, aes(x = umap_1, y = umap_2, colour = expression)) +
-            geom_point(size = 0.24, alpha = 0.95) +
+            point_layer +
             scale_colour_gradientn(colours = c("#f4f1ea", "#efc2b3", "#A50F15")) +
             coord_equal() +
+            guides(colour = guide_colourbar(raster = FALSE)) +
             labs(title = "__GENE__", x = "UMAP 1", y = "UMAP 2", colour = "__GENE__") +
             theme_minimal(base_size = 16, base_family = "__R_UI_FAMILY__") +
             theme(
@@ -168,7 +176,13 @@ def render_single_cell_feature_figure(
         save_plot(p)
         """
     ).replace("__R_UI_FAMILY__", R_UI_FAMILY).replace("__GENE__", gene)
-    return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title="", subtitle="", prefix="scmr_sc_feature_")
+    try:
+        return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title="", subtitle="", prefix="scmr_sc_feature_")
+    except Exception:
+        logger.warning("R feature plot failed; falling back to lightweight renderer", exc_info=True)
+        coords = frame.loc[:, ["umap_1", "umap_2"]].to_numpy(dtype=float)
+        expression = pd.to_numeric(frame["expression"], errors="coerce").fillna(0).to_numpy(dtype=float)
+        return render_feature_plot_png(coords, expression, width=width, height=height)
 
 
 def render_single_cell_density_figure(
@@ -189,18 +203,17 @@ def render_single_cell_density_figure(
         fmt <- args[[5]]
 
         suppressPackageStartupMessages(library(ggplot2))
-        suppressPackageStartupMessages(library(Matrix))
-        suppressPackageStartupMessages(library(Seurat))
-        suppressPackageStartupMessages(library(Nebulosa))
 
         plot_data <- read.csv(data_path, stringsAsFactors = FALSE)
 
         save_plot <- function(plot_object) {
           if (fmt == "pdf") {
-            ggsave(filename = out_path, plot = plot_object, device = "pdf", width = width_px / 100, height = height_px / 100, units = "in", bg = "white")
+            cairo_pdf(out_path, width = width_px / 100, height = height_px / 100, bg = "white")
           } else {
-            ggsave(filename = out_path, plot = plot_object, device = "png", width = width_px / 100, height = height_px / 100, units = "in", dpi = 100, bg = "white")
+            png(out_path, width = width_px, height = height_px, units = "px", res = 100, bg = "white")
           }
+          print(plot_object)
+          dev.off()
         }
 
         if (!nrow(plot_data)) {
@@ -209,40 +222,49 @@ def render_single_cell_density_figure(
             theme_void()
         } else {
           plot_data$expression <- pmax(as.numeric(plot_data$expression), 0)
-          cell_ids <- paste0("cell_", seq_len(nrow(plot_data)))
-          density_matrix <- Matrix(rbind(plot_data$expression, rep(0, nrow(plot_data))), sparse = TRUE)
-          rownames(density_matrix) <- c("NENMRDBGENE", "NEBULOSADUMMY")
-          colnames(density_matrix) <- cell_ids
-
-          density_object <- CreateSeuratObject(counts = density_matrix, assay = "RNA", project = "NEN_MRdb_density")
-
-          umap_embeddings <- as.matrix(plot_data[, c("umap_1", "umap_2")])
-          rownames(umap_embeddings) <- cell_ids
-          colnames(umap_embeddings) <- c("UMAP_1", "UMAP_2")
-          if (nrow(umap_embeddings) < 10 || qr(umap_embeddings)$rank < 2) {
-            umap_embeddings[, 1] <- umap_embeddings[, 1] + sin(seq_len(nrow(umap_embeddings))) * 1e-5
-            umap_embeddings[, 2] <- umap_embeddings[, 2] + cos(seq_len(nrow(umap_embeddings))) * 1e-5
+          grid_n <- 170L
+          x_min <- min(plot_data$umap_1, na.rm = TRUE)
+          x_max <- max(plot_data$umap_1, na.rm = TRUE)
+          y_min <- min(plot_data$umap_2, na.rm = TRUE)
+          y_max <- max(plot_data$umap_2, na.rm = TRUE)
+          x_span <- max(x_max - x_min, 1e-6)
+          y_span <- max(y_max - y_min, 1e-6)
+          plot_data$gx <- pmin(pmax(floor((plot_data$umap_1 - x_min) / x_span * (grid_n - 1L)) + 1L, 1L), grid_n)
+          plot_data$gy <- pmin(pmax(floor((plot_data$umap_2 - y_min) / y_span * (grid_n - 1L)) + 1L, 1L), grid_n)
+          binned <- aggregate(expression ~ gx + gy, data = plot_data, FUN = sum)
+          heat <- matrix(0, nrow = grid_n, ncol = grid_n)
+          heat[cbind(binned$gy, binned$gx)] <- binned$expression
+          smooth_grid <- function(mat) {
+            padded <- matrix(0, nrow = nrow(mat) + 2L, ncol = ncol(mat) + 2L)
+            padded[2:(nrow(mat) + 1L), 2:(ncol(mat) + 1L)] <- mat
+            (
+              padded[1:nrow(mat), 1:ncol(mat)] +
+              padded[1:nrow(mat), 2:(ncol(mat) + 1L)] +
+              padded[1:nrow(mat), 3:(ncol(mat) + 2L)] +
+              padded[2:(nrow(mat) + 1L), 1:ncol(mat)] +
+              padded[2:(nrow(mat) + 1L), 2:(ncol(mat) + 1L)] +
+              padded[2:(nrow(mat) + 1L), 3:(ncol(mat) + 2L)] +
+              padded[3:(nrow(mat) + 2L), 1:ncol(mat)] +
+              padded[3:(nrow(mat) + 2L), 2:(ncol(mat) + 1L)] +
+              padded[3:(nrow(mat) + 2L), 3:(ncol(mat) + 2L)]
+            ) / 9
           }
-          density_object[["umap"]] <- CreateDimReducObject(
-            embeddings = umap_embeddings,
-            key = "UMAP_",
-            assay = DefaultAssay(density_object)
-          )
-
-          p <- Nebulosa::plot_density(
-            density_object,
-            features = "NENMRDBGENE",
-            slot = "counts",
-            reduction = "umap",
-            joint = FALSE,
-            combine = FALSE
-          ) +
-            scale_colour_gradientn(
+          heat <- smooth_grid(smooth_grid(smooth_grid(heat)))
+          heat_df <- expand.grid(gy = seq_len(grid_n), gx = seq_len(grid_n))
+          heat_df$density <- as.vector(heat)
+          heat_df$umap_1 <- x_min + (heat_df$gx - 0.5) / grid_n * x_span
+          heat_df$umap_2 <- y_min + (heat_df$gy - 0.5) / grid_n * y_span
+          heat_df <- heat_df[heat_df$density > 0, , drop = FALSE]
+          density_layer <- geom_raster(interpolate = TRUE)
+          p <- ggplot(heat_df, aes(x = umap_1, y = umap_2, fill = density)) +
+            density_layer +
+            scale_fill_gradientn(
               colours = c("#dfe7ee", "#f5b8a9", "#d95f4e", "#A50F15"),
               name = "__GENE__"
             ) +
             coord_equal() +
-            labs(title = "__GENE__", x = "UMAP 1", y = "UMAP 2", colour = "__GENE__") +
+            guides(fill = guide_colourbar(raster = FALSE)) +
+            labs(title = "__GENE__", x = "UMAP 1", y = "UMAP 2", fill = "__GENE__") +
             theme_minimal(base_size = 16, base_family = "__R_UI_FAMILY__") +
             theme(
               text = element_text(family = "__R_UI_FAMILY__"),
@@ -259,7 +281,13 @@ def render_single_cell_density_figure(
         save_plot(p)
         """
     ).replace("__R_UI_FAMILY__", R_UI_FAMILY).replace("__GENE__", gene)
-    return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title="", subtitle="", prefix="scmr_sc_density_")
+    try:
+        return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title="", subtitle="", prefix="scmr_sc_density_")
+    except Exception:
+        logger.warning("R density plot failed; falling back to lightweight renderer", exc_info=True)
+        coords = frame.loc[:, ["umap_1", "umap_2"]].to_numpy(dtype=float)
+        expression = pd.to_numeric(frame["expression"], errors="coerce").fillna(0).to_numpy(dtype=float)
+        return render_expression_density_png(coords, expression, width=width, height=height, title=gene)
 
 
 def render_single_cell_categorical_figure(
@@ -294,10 +322,12 @@ def render_single_cell_categorical_figure(
 
         save_plot <- function(plot_object) {
           if (fmt == "pdf") {
-            ggsave(filename = out_path, plot = plot_object, device = "pdf", width = width_px / 100, height = height_px / 100, units = "in", bg = "white")
+            cairo_pdf(out_path, width = width_px / 100, height = height_px / 100, bg = "white")
           } else {
-            ggsave(filename = out_path, plot = plot_object, device = "png", width = width_px / 100, height = height_px / 100, units = "in", dpi = 100, bg = "white")
+            png(out_path, width = width_px, height = height_px, units = "px", res = 100, bg = "white")
           }
+          print(plot_object)
+          dev.off()
         }
 
         if (!nrow(plot_data)) {
@@ -306,6 +336,13 @@ def render_single_cell_categorical_figure(
             theme_void()
         } else {
           plot_data$group_value <- plot_data[["__GROUP_KEY__"]]
+          if ("_group_color" %in% colnames(plot_data)) {
+            plot_data$group_color <- plot_data[["_group_color"]]
+          } else if ("X_group_color" %in% colnames(plot_data)) {
+            plot_data$group_color <- plot_data[["X_group_color"]]
+          } else {
+            plot_data$group_color <- "#64748b"
+          }
           plot_data <- plot_data[order(plot_data$draw_order), ]
           plot_data$group_value <- factor(plot_data$group_value, levels = unique(plot_data$group_value))
           if ("is_selected" %in% colnames(plot_data) && any(plot_data$is_selected)) {
@@ -315,10 +352,20 @@ def render_single_cell_categorical_figure(
             selected_label <- "__SELECTED_VALUE__"
             fg$highlight_group <- selected_label
             title_label <- "__PLOT_TITLE__"
+            bg_layer <- if (fmt == "pdf") {
+              ggrastr::geom_point_rast(data = bg, aes(size = point_size, alpha = point_alpha), colour = "#d2d7dd", stroke = 0, raster.dpi = 200)
+            } else {
+              geom_point(data = bg, aes(size = point_size, alpha = point_alpha), colour = "#d2d7dd", stroke = 0)
+            }
+            fg_layer <- if (fmt == "pdf") {
+              ggrastr::geom_point_rast(data = fg, aes(size = point_size, alpha = point_alpha, colour = highlight_group), stroke = 0, raster.dpi = 200)
+            } else {
+              geom_point(data = fg, aes(size = point_size, alpha = point_alpha, colour = highlight_group), stroke = 0)
+            }
             p <- ggplot(plot_data, aes(x = umap_1, y = umap_2)) +
-              geom_point(data = bg, aes(size = point_size, alpha = point_alpha), colour = "#d2d7dd", stroke = 0) +
-              geom_point(data = fg, aes(size = point_size, alpha = point_alpha, colour = highlight_group), stroke = 0) +
-              ggsci::scale_color_d3("category20", na.value = "grey80", breaks = c(selected_label), labels = c(selected_label)) +
+              bg_layer +
+              fg_layer +
+              scale_colour_manual(values = setNames("#A50F15", selected_label), breaks = c(selected_label), labels = c(selected_label), na.value = "grey80") +
               scale_size_identity() +
               scale_alpha_identity() +
               coord_equal() +
@@ -340,9 +387,14 @@ def render_single_cell_categorical_figure(
                 panel.border = element_blank()
               )
           } else {
+            point_layer <- if (fmt == "pdf") {
+              ggrastr::geom_point_rast(aes(size = point_size, alpha = point_alpha), stroke = 0, raster.dpi = 200)
+            } else {
+              geom_point(aes(size = point_size, alpha = point_alpha), stroke = 0)
+            }
             p <- ggplot(plot_data, aes(x = umap_1, y = umap_2, colour = group_value)) +
-              geom_point(aes(size = point_size, alpha = point_alpha), stroke = 0) +
-              ggsci::scale_color_d3("category20", na.value = "grey80") +
+              point_layer +
+              scale_colour_manual(values = unique(setNames(plot_data$group_color, plot_data$group_value)), na.value = "grey80") +
               scale_size_identity() +
               scale_alpha_identity() +
               coord_equal() +
@@ -368,7 +420,25 @@ def render_single_cell_categorical_figure(
         save_plot(p)
         """
     ).replace("__R_UI_FAMILY__", R_UI_FAMILY).replace("__GROUP_KEY__", group_key).replace("__GROUP_LABEL__", group_label).replace("__SELECTED_VALUE__", selected_value or "").replace("__PLOT_TITLE__", plot_title)
-    return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title="", subtitle="", prefix=f"scmr_sc_{group_key}_")
+    try:
+        return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title="", subtitle="", prefix=f"scmr_sc_{group_key}_")
+    except Exception:
+        logger.warning("R categorical plot failed; falling back to lightweight renderer", exc_info=True)
+        scoped = frame.loc[:, ["umap_1", "umap_2", group_key] + (["is_selected"] if "is_selected" in frame.columns else [])].copy()
+        styled, color_map = _attach_categorical_render_style(scoped, group_key=group_key, selected_value=selected_value)
+        coords = styled.loc[:, ["umap_1", "umap_2"]].to_numpy(dtype=float)
+        return render_categorical_plot_png(
+            coords,
+            styled[group_key].tolist(),
+            title=plot_title,
+            legend_title=group_label,
+            point_sizes=styled["_point_size"].to_numpy(dtype=float),
+            point_alphas=styled["_point_alpha"].to_numpy(dtype=float),
+            color_map=color_map,
+            draw_order=styled["_draw_order"].to_numpy(dtype=float),
+            width=width,
+            height=height,
+        )
 
 
 def render_single_cell_status_compare_figure(
@@ -396,10 +466,12 @@ def render_single_cell_status_compare_figure(
 
         save_plot <- function(plot_object) {
           if (fmt == "pdf") {
-            ggsave(filename = out_path, plot = plot_object, device = "pdf", width = width_px / 100, height = height_px / 100, units = "in", bg = "white")
+            cairo_pdf(out_path, width = width_px / 100, height = height_px / 100, bg = "white")
           } else {
-            ggsave(filename = out_path, plot = plot_object, device = "png", width = width_px / 100, height = height_px / 100, units = "in", dpi = 100, bg = "white")
+            png(out_path, width = width_px, height = height_px, units = "px", res = 100, bg = "white")
           }
+          print(plot_object)
+          dev.off()
         }
 
         if (!nrow(plot_data)) {
@@ -471,6 +543,26 @@ def render_single_cell_status_compare_figure(
             }
           }
 
+          jitter_layer <- if (fmt == "pdf") {
+            ggrastr::geom_jitter_rast(
+              data = point_data,
+              width = 0.12,
+              size = 0.55,
+              alpha = 0.20,
+              stroke = 0,
+              inherit.aes = TRUE,
+              raster.dpi = 200
+            )
+          } else {
+            geom_jitter(
+              data = point_data,
+              width = 0.12,
+              size = 0.55,
+              alpha = 0.20,
+              stroke = 0,
+              inherit.aes = TRUE
+            )
+          }
           p <- ggplot(plot_data, aes(x = status_axis, y = expression_plot, fill = status, colour = status)) +
             geom_violin(
               trim = TRUE,
@@ -489,14 +581,7 @@ def render_single_cell_status_compare_figure(
               fill = "#f8f4ec",
               colour = "#243137"
             ) +
-            geom_jitter(
-              data = point_data,
-              width = 0.12,
-              size = 0.55,
-              alpha = 0.20,
-              stroke = 0,
-              inherit.aes = TRUE
-            ) +
+            jitter_layer +
             stat_summary(
               fun = median,
               geom = "point",
@@ -535,7 +620,11 @@ def render_single_cell_status_compare_figure(
         save_plot(p)
         """
     ).replace("__R_UI_FAMILY__", R_UI_FAMILY).replace("__GENE__", gene)
-    return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title="", subtitle="", prefix="scmr_sc_status_compare_")
+    try:
+        return _render_r_figure(export, r_script, width=width, height=height, fmt=fmt, title="", subtitle="", prefix="scmr_sc_status_compare_")
+    except Exception:
+        logger.warning("R status comparison plot failed; falling back to lightweight renderer", exc_info=True)
+        return _render_status_compare_png(frame, gene=gene, width=width, height=height)
 
 
 def _normalize_coords(coords: np.ndarray, width: int, height: int) -> np.ndarray:
@@ -624,6 +713,98 @@ def _attach_categorical_render_style(frame: pd.DataFrame, group_key: str, select
         styled["_draw_order"] = purity
 
     return styled, color_map
+
+
+def _render_status_compare_png(frame: pd.DataFrame, gene: str, width: int, height: int) -> bytes:
+    image = _new_canvas(width, height)
+    draw = ImageDraw.Draw(image)
+    left, top, right, bottom = 92, 78, width - 42, height - 86
+    _draw_text(draw, (16, 12), gene, fill="#102033", size=24, bold=True)
+
+    data = frame.loc[:, ["status", "expression"]].copy() if {"status", "expression"}.issubset(frame.columns) else pd.DataFrame(columns=["status", "expression"])
+    data["status"] = data["status"].fillna("").astype(str)
+    data["expression"] = pd.to_numeric(data["expression"], errors="coerce").fillna(0).clip(lower=0)
+    data = data.loc[data["status"] != ""].copy()
+    if data.empty:
+        _draw_text(draw, (left, top + 20), "No status-stratified cells are available", fill="#64748b", size=20)
+        return _save_png(image)
+
+    data["expression_plot"] = np.log1p(data["expression"].to_numpy(dtype=float))
+    preferred = ["Normal", "Tumor"]
+    observed = data["status"].drop_duplicates().tolist()
+    statuses = [value for value in preferred if value in observed] + [value for value in observed if value not in preferred]
+    statuses = statuses[:4]
+    data = data.loc[data["status"].isin(statuses)]
+    max_expr = max(float(data["expression_plot"].max()), 1e-6)
+    y_top = max_expr * 1.12
+    y_bottom = 0.0
+    y_span = max(y_top - y_bottom, 1e-6)
+
+    draw.line((left, bottom, right, bottom), fill="#22303c", width=2)
+    draw.line((left, top, left, bottom), fill="#22303c", width=2)
+    for tick in range(5):
+        value = y_bottom + y_span * tick / 4
+        y = bottom - int((value - y_bottom) / y_span * (bottom - top))
+        draw.line((left - 5, y, right, y), fill="#ece7de" if tick else "#22303c", width=1)
+        _draw_text(draw, (24, y - 8), f"{value:.1f}", fill="#364152", size=14)
+
+    rng = np.random.default_rng(42)
+    colors = {"Tumor": "#8f3b2f", "Normal": "#2f6f66"}
+    fills = {"Tumor": "#e7b8ad", "Normal": "#b7d6cf"}
+    slot_width = (right - left) / max(len(statuses), 1)
+    for idx, status_value in enumerate(statuses):
+        values = data.loc[data["status"] == status_value, "expression_plot"].to_numpy(dtype=float)
+        raw_values = data.loc[data["status"] == status_value, "expression"].to_numpy(dtype=float)
+        if len(values) == 0:
+            continue
+        center_x = int(left + slot_width * (idx + 0.5))
+        box_w = int(min(92, slot_width * 0.34))
+        q1, median, q3 = np.percentile(values, [25, 50, 75])
+        low, high = np.percentile(values, [5, 95])
+
+        def y_for(value: float) -> int:
+            return bottom - int((float(value) - y_bottom) / y_span * (bottom - top))
+
+        y_low, y_high = y_for(low), y_for(high)
+        y_q1, y_med, y_q3 = y_for(q1), y_for(median), y_for(q3)
+        color = colors.get(status_value, "#5F8FA8")
+        fill = fills.get(status_value, "#d2d7dd")
+
+        density_bins = np.linspace(y_bottom, y_top, 28)
+        hist, edges = np.histogram(values, bins=density_bins)
+        max_hist = max(int(hist.max()), 1)
+        points_left = []
+        points_right = []
+        for count, lo, hi in zip(hist, edges[:-1], edges[1:]):
+            y_mid = y_for((lo + hi) / 2)
+            half = int((count / max_hist) * min(slot_width * 0.28, 72))
+            points_left.append((center_x - half, y_mid))
+            points_right.append((center_x + half, y_mid))
+        if points_left and points_right:
+            draw.polygon(points_left + points_right[::-1], fill=fill, outline=color)
+
+        draw.line((center_x, y_low, center_x, y_high), fill="#243137", width=2)
+        draw.rectangle((center_x - box_w // 2, y_q3, center_x + box_w // 2, y_q1), fill="#f8f4ec", outline="#243137", width=2)
+        draw.line((center_x - box_w // 2, y_med, center_x + box_w // 2, y_med), fill="#102033", width=3)
+
+        sample_size = min(len(values), 1200)
+        if sample_size:
+            sample = rng.choice(values, size=sample_size, replace=False)
+            jitter = rng.uniform(-slot_width * 0.18, slot_width * 0.18, size=sample_size)
+            for x_offset, value in zip(jitter, sample):
+                x = int(center_x + x_offset)
+                y = y_for(value)
+                draw.ellipse((x - 1, y - 1, x + 1, y + 1), fill=_blend_hex_to_background(color, 0.38), outline=None)
+
+        detect_rate = float((raw_values > 0).mean() * 100)
+        label = f"{status_value}\nmed {median:.2f} | exp {detect_rate:.0f}%"
+        lines = label.split("\n")
+        _draw_text(draw, (center_x - int(slot_width * 0.34), bottom + 12), lines[0], fill="#102033", size=15, bold=True)
+        _draw_text(draw, (center_x - int(slot_width * 0.34), bottom + 32), lines[1], fill="#364152", size=13)
+
+    _draw_text(draw, (left + (right - left) // 2 - 28, height - 28), "Status", fill="#102033", size=16, bold=True)
+    _draw_text(draw, (10, top - 30), "log1p(normalized expression)", fill="#102033", size=15, bold=True)
+    return _save_png(image)
 
 
 def _blend_hex_to_background(color: str, alpha: float, background: str = "#f7f5ef") -> str:

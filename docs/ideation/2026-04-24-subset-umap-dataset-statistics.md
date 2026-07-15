@@ -1,7 +1,7 @@
 # Subset UMAP Dataset Statistics
 
 Date: 2026-04-24
-Dataset: `/home/charles/MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad`
+Dataset: `/data/NEN-MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad`
 Purpose: quantify the current single-cell atlas before deciding Global UMAP / Subset UMAP behavior.
 
 ## Dataset Shape

@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -23,9 +24,11 @@ REPORT_TTL_HOURS = 24
 TRAIT_AI_FDR_CUTOFF = 0.05
 TRAIT_AI_OR_DIRECTION_LIMIT = 5
 TRAIT_AI_DISCUSSION_FOCUS_LIMIT = 10
+VISUALIZATION_ROOT = Path(__file__).resolve().parents[2]
+MR_ROOT = Path(os.environ.get("SCMR_MR_ROOT", str(VISUALIZATION_ROOT.parent)))
 FINNGEN_MANIFEST_PATHS = (
-    Path("/home/charles/MR/MR_analysis/data/finngen_R12_manifest.csv"),
-    Path("/home/charles/MR/MR-raw/linklist/finngen_R12_manifest.csv"),
+    Path(MR_ROOT / "MR_analysis/data/finngen_R12_manifest.csv"),
+    Path(MR_ROOT / "MR-raw/linklist/finngen_R12_manifest.csv"),
 )
 NEN_ENDPOINT_SCOPE_NOTE = (
     "All outcomes/endpoints in this NEN-MRdb report are NEN-related outcomes. Labels such as Lung cancer, "
