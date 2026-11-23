@@ -1,15 +1,15 @@
 [Unit]
 Description=NENIA FastAPI backend
-After=network-online.target wg-quick@wg0.service
-Wants=network-online.target wg-quick@wg0.service
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
 User=scmr
 Group=scmr
-WorkingDirectory=/opt/NEN-MR-db
+WorkingDirectory=/opt/NEN-MR-db/Visualization
 EnvironmentFile=/etc/default/scmr-visualization
-ExecStart=/usr/bin/env python3 /opt/NEN-MR-db/visualization_app/run.py --host ${SCMR_HOST} --port ${SCMR_PORT} --workers ${SCMR_WORKERS}
+ExecStart=/usr/bin/env python3 /opt/NEN-MR-db/Visualization/visualization_app/run.py --host ${SCMR_HOST} --port ${SCMR_PORT} --workers ${SCMR_WORKERS}
 Restart=always
 RestartSec=5
 KillSignal=SIGINT

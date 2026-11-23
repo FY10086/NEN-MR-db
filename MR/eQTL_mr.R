@@ -10,12 +10,12 @@ suppressPackageStartupMessages({
 })
 
 # ============================================================
-# 命令行参数: outcome_file  outcome_type  disease_name
+# Arguments: outcome_file  outcome_type  disease_name
 # ============================================================
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 3) {
-    cat("用法: Rscript eQTL_mr.R <outcome_file> <outcome_type> <disease_name>\n")
-    cat("  outcome_type: finngen 或 gwascatalog\n")
+    cat("Usage: Rscript eQTL_mr.R <outcome_file> <outcome_type> <disease_name>\n")
+    cat("  outcome_type: finngen or gwascatalog\n")
     quit(status = 1)
 }
 outcome_file <- args[1]
@@ -25,13 +25,14 @@ disease_name <- args[3]
 stopifnot(file.exists(outcome_file), outcome_type %in% c("finngen", "gwascatalog"))
 
 # ============================================================
-# 全局配置
+# Configuration. Set these outside the script; do not hardcode a home path.
 # ============================================================
-project_dir <- "/home/data/tanglei01/project/NEN-MR_analysis"
+project_dir <- Sys.getenv("NENIA_PROJECT_DIR", unset = "")
+eqtl_dir <- Sys.getenv("NENIA_EQTL_DIR", unset = "")
+if (!nzchar(project_dir)) stop("Set NENIA_PROJECT_DIR to the MR analysis directory.", call. = FALSE)
+if (!nzchar(eqtl_dir)) stop("Set NENIA_EQTL_DIR to the directory of per-gene eQTL CSV files.", call. = FALSE)
 setwd(project_dir)
 dir.create("results", showWarnings = FALSE)
-
-eqtl_dir <- "/home/data/tanglei01/project/NEN-MRproject/data/raw/eQTL/eQTL（已经完成关联分析，LD，F大于20）"
 gene_files <- list.files(eqtl_dir, pattern = "\\.csv$", full.names = FALSE)
 
 output_csv <- file.path(project_dir, "results", paste0("eQTL_", disease_name, ".csv"))
@@ -41,15 +42,15 @@ manifest_data <- if (file.exists(manifest_file)) read.csv(manifest_file, strings
 
 sep <- paste(rep("=", 80), collapse = " ")
 cat(sep, "\n")
-cat("eQTL MR分析\n")
-cat("  结局:", basename(outcome_file), "(", outcome_type, ")\n")
-cat("  疾病:", disease_name, "\n")
-cat("  基因数:", length(gene_files), "\n")
-cat("  输出:", output_csv, "\n")
+cat("eQTL MR analysis\n")
+cat("  Outcome:", basename(outcome_file), "(", outcome_type, ")\n")
+cat("  Disease:", disease_name, "\n")
+cat("  Genes:", length(gene_files), "\n")
+cat("  Output:", output_csv, "\n")
 cat(sep, "\n\n")
 
 # ============================================================
-# 辅助函数
+# Helpers
 # ============================================================
 
 extract_phenotype_name <- function(filepath) {
@@ -67,7 +68,7 @@ get_finngen_sample_size <- function(phenotype_name) {
     return(match_row$num_cases[1] + match_row$num_controls[1])
 }
 
-# ---- 暴露: 读取单个eQTL基因CSV ----
+# ---- Exposure: read one eQTL gene CSV ----
 read_eqtl_exposure <- function(filepath) {
     gene_name <- gsub("\\.csv$", "", basename(filepath))
     IV <- tryCatch(as.data.frame(fread(filepath, showProgress = FALSE)), error = function(e) NULL)
@@ -85,7 +86,7 @@ read_eqtl_exposure <- function(filepath) {
     return(exp_dat)
 }
 
-# ---- 结局: 读取为data.table并以SNP建索引 ----
+# ---- Outcome: read as a data.table keyed by SNP ----
 read_outcome_as_dt <- function(filepath, outcome_type) {
     phenotype_name <- extract_phenotype_name(filepath)
     if (outcome_type == "finngen") {
@@ -106,11 +107,11 @@ read_outcome_as_dt <- function(filepath, outcome_type) {
     gwas <- gwas[!is.na(SNP) & SNP != "" & !is.na(P)]
     gwas[, phenotype := phenotype_name]
     setkey(gwas, SNP)
-    cat("读取结局:", nrow(gwas), "个SNP (data.table keyed on SNP)\n")
+    cat("Outcome loaded:", nrow(gwas), "SNPs (data.table keyed on SNP)\n")
     return(gwas)
 }
 
-# ---- 按SNP子集提取outcome并format_data ----
+# ---- Subset the outcome by SNP and format it ----
 get_outcome_for_snps <- function(outcome_dt, snp_list, sample_size = NA) {
     sub <- outcome_dt[J(snp_list), nomatch = NULL]
     if (nrow(sub) == 0) return(NULL)
@@ -130,7 +131,7 @@ get_outcome_for_snps <- function(outcome_dt, snp_list, sample_size = NA) {
     return(out)
 }
 
-# ---- 敏感性分析 ----
+# ---- Sensitivity analysis ----
 run_sensitivity <- function(dat) {
     n <- nrow(dat)
     res <- list(heterogeneity_pval = NA, pleiotropy_pval = NA, mrpresso_pval = NA)
@@ -160,7 +161,7 @@ run_sensitivity <- function(dat) {
     return(res)
 }
 
-# ---- MR分析（自动适配SNP数量） ----
+# ---- MR analysis; method list depends on SNP count ----
 run_eqtl_mr <- function(exposure_dat, outcome_dt, sample_outcome = NA) {
     if (is.null(exposure_dat) || nrow(exposure_dat) == 0) return(NULL)
     gene_name <- unique(exposure_dat$exposure)[1]
@@ -206,9 +207,9 @@ run_eqtl_mr <- function(exposure_dat, outcome_dt, sample_outcome = NA) {
 }
 
 # ============================================================
-# [1/3] 读取结局数据
+# [1/3] Read the outcome
 # ============================================================
-cat("[1/3] 读取结局数据为data.table...\n")
+cat("[1/3] Reading the outcome into a data.table...\n")
 outcome_dt <- read_outcome_as_dt(outcome_file, outcome_type)
 
 sample_outcome <- {
@@ -220,14 +221,14 @@ sample_outcome <- {
         NA
     }
 }
-cat("  样本量:", sample_outcome, "\n")
-cat("  内存:", round(object.size(outcome_dt) / 1024 / 1024), "MB\n\n")
+cat("  Sample size:", sample_outcome, "\n")
+cat("  Memory:", round(object.size(outcome_dt) / 1024 / 1024), "MB\n\n")
 
 # ============================================================
-# [2/3] 批量遍历
+# [2/3] Loop over genes
 # ============================================================
 total <- length(gene_files)
-cat(sprintf("[2/3] 遍历 %d 个基因...\n", total))
+cat(sprintf("[2/3] Processing %d genes...\n", total))
 
 all_results <- list()
 n_ok <- 0
@@ -264,12 +265,12 @@ for (i in seq_along(gene_files)) {
 }
 
 elapsed_total <- round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1)
-cat(sprintf("\n完成遍历! 耗时: %.1f 分钟  成功: %d  失败/跳过: %d\n\n", elapsed_total, n_ok, n_fail))
+cat(sprintf("\nFinished. Elapsed: %.1f min  OK: %d  failed or skipped: %d\n\n", elapsed_total, n_ok, n_fail))
 
 # ============================================================
-# [3/3] 汇总并保存
+# [3/3] Combine and save
 # ============================================================
-cat("[3/3] 汇总并保存...\n")
+cat("[3/3] Combining and saving...\n")
 
 if (length(all_results) > 0) {
     combined <- do.call(rbind, all_results)
@@ -285,18 +286,18 @@ if (length(all_results) > 0) {
     combined <- combined[, col_order]
 
     write.csv(combined, output_csv, row.names = FALSE)
-    cat("结果已保存:", output_csv, "\n")
-    cat("总行数:", nrow(combined), "\n")
+    cat("Saved:", output_csv, "\n")
+    cat("Rows:", nrow(combined), "\n")
 
     main <- combined[combined$method %in% c("Inverse variance weighted", "Wald ratio"), ]
     sig <- main[!is.na(main$pval) & main$pval < 0.05, ]
     sig <- sig[order(sig$pval), ]
-    cat(sprintf("\nIVW/Wald ratio 显著 (p<0.05): %d 个基因\n", nrow(sig)))
+    cat(sprintf("\nIVW or Wald ratio with p<0.05: %d genes\n", nrow(sig)))
     if (nrow(sig) > 0) print(head(sig, 20))
 } else {
-    cat("无成功结果!\n")
+    cat("No successful results.\n")
 }
 
-cat("\n结束时间:", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n")
+cat("\nFinished at:", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n")
 rm(outcome_dt)
 invisible(gc(verbose = FALSE))

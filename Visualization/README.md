@@ -92,15 +92,7 @@ Open:
 
 ## Optional AI Chat
 
-AI chat is disabled by default and no API key is stored in this repository. To enable it on a private deployment, set the following variables only in the target server environment:
-
-```bash
-export SCMR_LLM_BASE_URL=https://api.openai.com/v1
-export SCMR_LLM_MODEL=<model-name>
-export SCMR_LLM_API_KEY=
-```
-
-For public or reproducible deployments, leave these variables unset. Users can still use the `Export AI report (.md)` workflow and submit the generated Markdown to their own LLM.
+AI chat is off unless a deployment configures it outside this repository. This repository does not contain provider addresses, model names, or API keys. The Markdown export can still be downloaded and used with a model of your choice.
 
 ## Systemd Deployment
 
@@ -151,6 +143,6 @@ Do not commit:
 Before publishing, run:
 
 ```bash
-rg -n --hidden -S "(api[_-]?key|secret|token|password|Authorization|Bearer|OPENAI|SCMR_LLM|/home/|10\\.66\\.|ICP备|recordcode)" .
+rg -n --hidden -S "(api[_-]?key|secret|token|password|Authorization|Bearer|OPENAI|SCMR_LLM|/home/|10\\.66\\.|recordcode)" .
 git status --short
 ```

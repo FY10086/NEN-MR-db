@@ -1,84 +1,84 @@
-# NENIA 项目组成、当前进度与 Figure 1A workflow 绘图说明
+# NENIA Project Composition, Current Progress, and Figure 1A Workflow Drawing Notes
 
-更新日期：2026-06-29
-项目服务器路径：`/data/NEN-MR`
-网站工程路径：`<repo-root>`
-当前在线服务：`http://127.0.0.1:18080/`（服务器内访问）
-
----
-
-## 1. 项目一句话概括
-
-NENIA 是一个面向神经内分泌肿瘤（neuroendocrine neoplasms, NENs）的 MR 结果整合与单细胞证据联动数据库。项目把 NEN 相关 GWAS/FinnGen 结局、eQTL 暴露、双向表型 MR 结果，以及四器官 NEN/normal 单细胞图谱整合到一个可交互网站中，使用户可以从“候选基因/表型因果证据”继续追踪到“器官、肿瘤状态、细胞类型中的表达证据”，并可以导出机器可读的 Markdown 报告给下游 LLM 辅助解释。
-
-核心定位不是单纯保存表格，而是构建一个从数据来源、MR 分析、敏感性检验、单细胞表达、可视化与报告导出的连续证据链。
+Updated: 2026-06-29
+Project server path: `/data/NEN-MR`
+Website project path: `<repo-root>`
+Current online service: `http://127.0.0.1:18080/` (access from inside the server)
 
 ---
 
-## 2. 项目总体组成
+## 1. One-sentence summary
 
-项目根目录 `/data/NEN-MR` 下主要分为四部分：
+NENIA is a database that integrates Mendelian randomization (MR) results for neuroendocrine neoplasms (NENs) and links them to single-cell evidence. The project brings together NEN-related GWAS/FinnGen outcomes, eQTL exposures, bidirectional phenotype MR results, and a four-organ NEN/normal single-cell atlas in one interactive website. A user can move from candidate gene or phenotype causal evidence to expression evidence by organ, tumor status, and cell type, and can export a machine-readable Markdown report for downstream LLM-assisted interpretation.
 
-| 模块 | 路径 | 作用 | 当前状态 |
+The core purpose is a continuous evidence chain from data sources, MR analysis, and sensitivity tests through single-cell expression, visualization, and report export.
+
+---
+
+## 2. Overall project composition
+
+The project root `/data/NEN-MR` is organized into four main parts:
+
+| Module | Path | Role | Current status |
 |---|---|---|---|
-| 原始数据与规范层 | `/data/NEN-MR/MR-raw` | 记录数据源、NEN outcome 定义、数据许可、manifest、pipeline 规范、FinnGen 接入 runbook | 已有完整规范文档和配置基线 |
-| MR 结果层 | `/data/NEN-MR/MR_analysis` | 保存 eQTL-MR、双向 trait MR、FinnGen+UKB MR、release 下载包等结果 | 已有可被网站读取的结果表和发布包 |
-| 单细胞图谱层 | `/data/NEN-MR/MR-scdata` | 保存四器官 NEN/normal 单细胞 atlas、Seurat/H5AD 对象、QC 与注释过程 | final atlas 已完成并接入网站 |
-| 网站与交互展示层 | `<repo-root>` | FastAPI 后端、静态前端、图形渲染、下载接口、帮助页、AI 报告导出 | 已形成可运行 v1/MVP 数据库网站 |
+| Raw data and specification layer | `/data/NEN-MR/MR-raw` | Records data sources, NEN outcome definitions, data licenses, manifests, pipeline specifications, and the FinnGen ingestion runbook | Complete specification documents and configuration baseline are in place |
+| MR results layer | `/data/NEN-MR/MR_analysis` | Stores eQTL-MR, bidirectional trait MR, FinnGen+UKB MR, and release download packages | Result tables and release packages that the website can read are in place |
+| Single-cell atlas layer | `/data/NEN-MR/MR-scdata` | Stores the four-organ NEN/normal single-cell atlas, Seurat/H5AD objects, and QC and annotation history | The final atlas is complete and connected to the website |
+| Website and interactive display layer | `<repo-root>` | FastAPI backend, static frontend, figure rendering, download endpoints, help pages, and AI report export | A runnable v1/MVP database website is in place |
 
 ---
 
-## 3. 原始数据与标准化设计层：`MR-raw`
+## 3. Raw data and standardization design layer: `MR-raw`
 
-`MR-raw` 是项目的规范与数据接入设计层，核心目标是保证后续每个 MR 结果都能追溯到原始来源、表型定义、参数版本和数据许可。
+`MR-raw` is the specification and data-ingestion design layer. Its purpose is to make every later MR result traceable to the original source, phenotype definition, parameter version, and data license.
 
-### 3.1 关键文档
+### 3.1 Key documents
 
-路径：`/data/NEN-MR/MR-raw/docs`
+Path: `/data/NEN-MR/MR-raw/docs`
 
-重要文档包括：
+Important documents include:
 
-- `00_scope.md`：定义项目范围。目标是构建 NEN MR 结果整合数据库，提供统一 outcome registry、exposure panels、可重复 MR 分析、敏感性分析、多重检验、证据分级和溯源。
-- `01_data_sources_and_licenses.md`：定义数据源许可矩阵，区分可公开再分发、可下载但不可再分发、受控访问数据。
-- `02_outcome_definition_NET.md`：定义 NEN outcome registry，强调不同对照定义、不同 histology、不同来源不能硬合并。
-- `04_methods_and_parameters.md`：固化 MR 方法学参数，包括 IVW 主分析、Weighted median 稳健分析、MR-Egger 诊断、5e-8 和 1e-6 工具变量阈值、clumping、harmonization、palindromic SNP 处理、Steiger filtering 等。
-- `12_merge_strategy.md`：定义多来源整合策略，强调 canonical registry 优先、source-specific ingest 不丢信息、版本并存而非覆盖。
-- `13_finngen_ingestion_runbook.md`：定义 FinnGen R12/DF12 作为启动源的接入流程。
+- `00_scope.md`: Defines project scope. The goal is an integrated NEN MR-results database with a unified outcome registry, exposure panels, reproducible MR analysis, sensitivity analysis, multiple testing, evidence grading, and provenance.
+- `01_data_sources_and_licenses.md`: Defines the data-source license matrix, separating data that may be publicly redistributed, data that may be downloaded but not redistributed, and controlled-access data.
+- `02_outcome_definition_NET.md`: Defines the NEN outcome registry and states that different control definitions, histologies, and sources must not be forcibly merged.
+- `04_methods_and_parameters.md`: Fixes MR methods parameters, including IVW as the primary analysis, weighted median as the robust analysis, MR-Egger as a diagnostic, instrument thresholds of 5e-8 and 1e-6, clumping, harmonization, palindromic SNP handling, and Steiger filtering.
+- `12_merge_strategy.md`: Defines the multi-source integration strategy. The canonical registry takes priority, source-specific ingest does not drop information, and versions coexist rather than overwrite one another.
+- `13_finngen_ingestion_runbook.md`: Defines the ingestion workflow that uses FinnGen R12/DF12 as the starting source.
 
-### 3.2 配置与 pipeline
+### 3.2 Configuration and pipelines
 
-路径：`/data/NEN-MR/MR-raw/configs` 和 `/data/NEN-MR/MR-raw/pipelines`
+Paths: `/data/NEN-MR/MR-raw/configs` and `/data/NEN-MR/MR-raw/pipelines`
 
-已存在的配置类别：
+Existing configuration categories:
 
-- `configs/phenotypes/net_outcomes.yaml`：NEN 相关 outcome 定义。
-- `configs/sources/*.yaml`：FinnGen、GWAS Catalog、OpenGWAS、GTEx、UKB 等数据源配置。
-- `configs/analysis/*.yaml`：MR 默认参数、多重检验、敏感性分析、coloc、Tier 规则。
-- `configs/merge/*.yaml`：canonical traits 与来源映射策略。
+- `configs/phenotypes/net_outcomes.yaml`: NEN-related outcome definitions.
+- `configs/sources/*.yaml`: Data-source configuration for FinnGen, GWAS Catalog, OpenGWAS, GTEx, UKB, and related sources.
+- `configs/analysis/*.yaml`: Default MR parameters, multiple testing, sensitivity analysis, colocalization, and Tier rules.
+- `configs/merge/*.yaml`: Canonical traits and source-mapping strategy.
 
-pipeline 文档从 `00_bootstrap` 到 `90_publish`，覆盖获取、标准化、工具变量构建、harmonization、MR 运行、敏感性分析、coloc、postprocess 和发布。
+Pipeline documents run from `00_bootstrap` through `90_publish` and cover acquisition, standardization, instrument construction, harmonization, MR execution, sensitivity analysis, colocalization, postprocessing, and publication.
 
-### 3.3 这部分在 Figure 1A 中对应的元素
+### 3.3 Elements that correspond to Figure 1A
 
-建议在 Figure 1A 最左侧画为“Data source and registry layer”：
+Draw this on the far left of Figure 1A as the “Data source and registry layer”:
 
 - FinnGen R12 / DF12 endpoints
 - GWAS Catalog / OpenGWAS / UKB Neale / QTL resources
 - NEN outcome registry
 - Exposure and trait panels
-- Manifest, license and provenance records
+- Manifest, license, and provenance records
 
 ---
 
-## 4. MR 结果层：`MR_analysis`
+## 4. MR results layer: `MR_analysis`
 
-`MR_analysis` 是网站当前直接读取的 MR 结果来源。
+`MR_analysis` is the MR result source that the website currently reads directly.
 
-### 4.1 eQTL-MR 结果
+### 4.1 eQTL-MR results
 
-路径：`/data/NEN-MR/MR_analysis/results`
+Path: `/data/NEN-MR/MR_analysis/results`
 
-当前根目录下有 10 个 eQTL-MR 主结果 CSV，每个约 5.9–6.2 万行，字段包括：
+The current root directory contains 10 primary eQTL-MR result CSVs. Each file has about 59,000–62,000 rows. Fields include:
 
 - `gene`
 - `exposure`
@@ -93,11 +93,11 @@ pipeline 文档从 `00_bootstrap` 到 `90_publish`，覆盖获取、标准化、
 - `fdr`
 - sensitivity-related columns
 
-已接入网站的 eQTL-MR dataset 数量：10 个。
+Number of eQTL-MR datasets connected to the website: 10.
 
-主要包括两类：
+They fall into two groups:
 
-1. FinnGen NEN endpoints：
+1. FinnGen NEN endpoints:
    - colorectal neuroendocrine
    - lung neuroendocrine
    - pancreas neuroendocrine
@@ -105,28 +105,28 @@ pipeline 文档从 `00_bootstrap` 到 `90_publish`，覆盖获取、标准化、
    - small intestine neuroendocrine
    - stomach neuroendocrine
 
-2. GWAS Catalog / pan-cancer / lung cancer datasets：
+2. GWAS Catalog / pan-cancer / lung cancer datasets:
    - lung cancer
    - pan-cancer mixed cancer datasets
    - lung cancer African American dataset
 
-同时存在 `filter_*_fdr0.05.csv` 文件，作为 FDR 过滤后的显著结果表。
+`filter_*_fdr0.05.csv` files are also present as FDR-filtered significant-result tables.
 
-### 4.2 双向 trait MR 结果
+### 4.2 Bidirectional trait MR results
 
-路径：
+Paths:
 
 - `/data/NEN-MR/MR_analysis/results/双病`
 - `/data/NEN-MR/MR_analysis/results/finngen_ukb`
 
-当前网站接入的双向 MR dataset family 数量：10 个。
+Number of bidirectional MR dataset families currently connected to the website: 10.
 
-双向 MR 结果支持两种工具变量阈值：
+Bidirectional MR results support two instrument thresholds:
 
-- genome-wide threshold：`5e-8` / 文件后缀 `-8` 或 `1e-08`
-- exploratory threshold：`1e-6` / 文件后缀 `-6` 或 `1e-06`
+- genome-wide threshold: `5e-8` / file suffix `-8` or `1e-08`
+- exploratory threshold: `1e-6` / file suffix `-6` or `1e-06`
 
-结果表字段包括：
+Result-table fields include:
 
 - `exposure`
 - `outcome`
@@ -139,62 +139,62 @@ pipeline 文档从 `00_bootstrap` 到 `90_publish`，覆盖获取、标准化、
 - `se`
 - `pval`
 - `fdr`
-- heterogeneity / pleiotropy / MR-PRESSO 相关字段
+- heterogeneity / pleiotropy / MR-PRESSO-related fields
 
-当前结果范围包括：
+The current result scope includes:
 
 - GWAS trait -> FinnGen NEN endpoint
 - FinnGen NEN endpoint -> UKB Neale trait
-- NEN 作为 exposure 与 NEN 作为 outcome 的双向方向信息
+- bidirectional direction information with NEN as exposure and NEN as outcome
 
-### 4.3 发布下载包
+### 4.3 Release download packages
 
-路径：`/data/NEN-MR/MR_analysis/results/downloads`
+Path: `/data/NEN-MR/MR_analysis/results/downloads`
 
-当前已有发布包：
+Release packages currently available:
 
-| 文件 | 大小 | 用途 |
+| File | Size | Purpose |
 |---|---:|---|
-| `NEN-MRdb_v1_eqtl_mr_result_tables_csv.zip` | 40.88 MB | eQTL-MR release CSV 包 |
-| `NEN-MRdb_v1_eqtl_mr_result_tables.xlsx` | 81.27 MB | eQTL-MR Excel 工作簿 |
-| `NEN-MRdb_v1_bidirectional_trait_mr_result_tables_csv.zip` | 18.74 MB | 双向 trait MR release CSV 包 |
-| `NEN-MRdb_v1_bidirectional_trait_mr_result_tables.xlsx` | 35.93 MB | 双向 trait MR Excel 工作簿 |
+| `NEN-MRdb_v1_eqtl_mr_result_tables_csv.zip` | 40.88 MB | eQTL-MR release CSV package |
+| `NEN-MRdb_v1_eqtl_mr_result_tables.xlsx` | 81.27 MB | eQTL-MR Excel workbook |
+| `NEN-MRdb_v1_bidirectional_trait_mr_result_tables_csv.zip` | 18.74 MB | Bidirectional trait MR release CSV package |
+| `NEN-MRdb_v1_bidirectional_trait_mr_result_tables.xlsx` | 35.93 MB | Bidirectional trait MR Excel workbook |
 
-网站 Download 页面目前公开展示时优先暴露 CSV 下载选项；XLSX 作为后端已有等价发布工件保留。
+The website Download page currently exposes CSV download options first in the public display. XLSX files are retained as equivalent release artifacts already present on the backend.
 
 ---
 
-## 5. 单细胞图谱层：`MR-scdata`
+## 5. Single-cell atlas layer: `MR-scdata`
 
-### 5.1 final atlas 对象
+### 5.1 Final atlas objects
 
-final atlas 路径：
+Final atlas paths:
 
-- QS：`/data/NEN-MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.qs`
-- H5AD：`/data/NEN-MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad`
+- QS: `/data/NEN-MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.qs`
+- H5AD: `/data/NEN-MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad`
 
-当前网站实际读取 H5AD：
+The website currently reads the H5AD:
 
 `/data/NEN-MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad`
 
-服务健康检查显示：
+The service health check reports:
 
-- cells：171,430
-- status options：Normal / Tumor
-- 当前 status 字段：`status`
+- cells: 171,430
+- status options: Normal / Tumor
+- current status field: `status`
 
-### 5.2 final atlas 组成
+### 5.2 Final atlas composition
 
-整体规模：
+Overall scale:
 
 - 171,430 cells
 - 88 samples
 - 45,004 genes
 - 4 organs
-- 2 statuses：Tumor / Normal
+- 2 statuses: Tumor / Normal
 - 12 broad cell types
 
-按器官：
+By organ:
 
 | Organ | Cells | Samples | Normal cells | Tumor cells |
 |---|---:|---:|---:|---:|
@@ -204,7 +204,7 @@ final atlas 路径：
 | Stomach | 16,478 | 5 | 10,919 | 5,559 |
 | Total | 171,430 | 88 | 74,201 | 97,229 |
 
-按 broad cell type：
+By broad cell type:
 
 | Cell type | Cells |
 |---|---:|
@@ -221,89 +221,89 @@ final atlas 路径：
 | Mast cell | 2,541 |
 | Natural killer cell | 907 |
 
-网站展示层会把 `Natural killer cell` 合并显示到 `CD8 T cell` 相关标签中，但 source H5AD 不被修改。
+The website display layer merges `Natural killer cell` into the `CD8 T cell` related label. The source H5AD is left unchanged.
 
-### 5.3 单细胞图谱在网站中的用途
+### 5.3 Role of the single-cell atlas on the website
 
-单细胞图谱并不是作为独立展示，而是作为 MR 证据的 downstream context：
+The single-cell atlas is downstream context for MR evidence:
 
-- 用户从 eQTL-MR 显著基因进入 gene-level single-cell evidence。
-- 用户也可以在 Gene browse 中直接输入基因，跨多个 MR dataset 汇总证据后查看单细胞表达。
-- 单细胞图包括：feature plot、density plot、organ categorical plot、celltype categorical plot、status comparison、violin/dot/composition 类视图。
-- gene expression summary 会生成按 organ 和 celltype 聚合的 avg expression、pct expressed、scaled avg expression、n_cells、n_samples 表格，并进入 AI-readable Markdown 报告。
+- A user enters gene-level single-cell evidence from a significant eQTL-MR gene.
+- A user can also type a gene directly in Gene browse, summarize evidence across multiple MR datasets, and then inspect single-cell expression.
+- Single-cell figures include feature plots, density plots, organ categorical plots, cell-type categorical plots, status comparisons, and violin, dot, and composition views.
+- The gene expression summary produces tables aggregated by organ and cell type, with average expression, percent expressed, scaled average expression, n_cells, and n_samples. Those tables are included in the AI-readable Markdown report.
 
-### 5.4 单细胞发布文件
+### 5.4 Single-cell release files
 
-| Resource | 后端路径 | 对外下载文件名 | 大小 |
+| Resource | Backend path | Public download filename | Size |
 |---|---|---|---:|
 | Final atlas QS | `reannov4_final/data/seu.qs` | `NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.qs` | 1.18 GB |
 | Final atlas H5AD | `reannov4_final/data/seu.h5ad` | `NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.h5ad` | 0.99 GB |
 | Pre-filtered QS | `reanno2/data/04_seurat_intermediate.qs` | `NEN-MRdb_v1_single_cell_atlas_pre_filtered_282494_cells.qs` | 1.73 GB |
 
-下载通过 FastAPI 白名单接口 `/api/downloads/{resource_id}` 暴露，避免把 GB 级大文件直接复制到 static 目录，也避免任意路径暴露。
+Downloads are exposed through the FastAPI allowlist endpoint `/api/downloads/{resource_id}`. This avoids copying gigabyte-scale files into the static directory and avoids exposing arbitrary paths.
 
 ---
 
-## 6. 网站与交互展示层：`visualization`
+## 6. Website and interactive display layer: `visualization`
 
-### 6.1 技术结构
+### 6.1 Technical structure
 
-网站工程路径：`<repo-root>`
+Website project path: `<repo-root>`
 
-核心组成：
+Core components:
 
-| 部分 | 路径 | 内容 |
+| Part | Path | Contents |
 |---|---|---|
-| FastAPI 入口 | `visualization_app/run.py` | 启动服务 |
-| 后端 API | `visualization_app/backend/api.py` | 路由、查询、下载、导出、gene context |
-| MR catalog | `backend/mr_catalog.py` | 结果文件扫描、dataset family 组织 |
-| Atlas store | `backend/atlas_store.py` | H5AD 读取、obs/UMAP/gene expression 缓存 |
-| MR plot renderer | `backend/mr_*_render.py` | volcano、forest、heatmap、robustness 图 |
-| Single-cell renderer | `backend/single_cell_render.py` | feature/density/status/categorical single-cell 图 |
-| AI report | `backend/ai_report.py` + `docs/ai-context-templates` | Markdown 报告模板与导出 |
-| Static pages | `visualization_app/static/*.html` | Home、eQTL、Gene browse、Bidirectional MR、Download、Help、About |
-| Static JS/CSS | `static/js`、`static/css` | 页面交互与视觉样式 |
-| Tests | `tests/*.py` | API、catalog、atlas、frontend contract、renderer、AI report 测试 |
+| FastAPI entry | `visualization_app/run.py` | Starts the service |
+| Backend API | `visualization_app/backend/api.py` | Routes, queries, downloads, export, and gene context |
+| MR catalog | `backend/mr_catalog.py` | Result-file scanning and dataset-family organization |
+| Atlas store | `backend/atlas_store.py` | H5AD reading and caches for obs, UMAP, and gene expression |
+| MR plot renderer | `backend/mr_*_render.py` | Volcano, forest, heatmap, and robustness plots |
+| Single-cell renderer | `backend/single_cell_render.py` | Feature, density, status, and categorical single-cell plots |
+| AI report | `backend/ai_report.py` + `docs/ai-context-templates` | Markdown report templates and export |
+| Static pages | `visualization_app/static/*.html` | Home, eQTL, Gene browse, Bidirectional MR, Download, Help, About |
+| Static JS/CSS | `static/js`, `static/css` | Page interaction and visual style |
+| Tests | `tests/*.py` | API, catalog, atlas, frontend contract, renderer, and AI report tests |
 
-当前后端 Python 文件：14 个。
-当前前端主要 JS 文件：6 个。
-当前 CSS 文件：3 个。
-Help 页面截图素材：32 个。
+Current backend Python files: 14.
+Current main frontend JS files: 6.
+Current CSS files: 3.
+Help-page screenshot assets: 32.
 
-### 6.2 当前主要页面
+### 6.2 Current main pages
 
-| 页面 | 路由 | 功能 |
+| Page | Route | Function |
 |---|---|---|
-| Home | `/` 或 `/static/index.html` | 数据库 landing page，模块入口，项目概览 |
-| eQTL & SC | `/eqtl` 或 `/static/eqtl.html` | 选择 eQTL-MR dataset，筛选 MR 结果，查看 volcano/forest/sensitivity，进入 single-cell gene evidence |
-| Gene browse | `/browse` 或 `/static/browse.html` | 输入单个 gene，跨 dataset 汇总 MR 证据并连接单细胞图谱 |
-| Bidirectional MR | `/trait-mr` 或 `/static/trait-mr.html` | 选择 phenotype/NEN 双向 MR dataset，切换工具变量阈值，查看表型 MR 结果和图 |
-| Download | `/static/download.html` | 下载 single-cell atlas、MR release tables、外部数据源链接 |
-| Help | `/help` 或 `/static/help.html` | 三条 workflow 的截图式教程，包括 AI report export |
-| About | `/about` 或 `/static/about.html` | 项目信息、统计概览、联系方式 |
+| Home | `/` or `/static/index.html` | Database landing page, module entry points, and project overview |
+| eQTL & SC | `/eqtl` or `/static/eqtl.html` | Select an eQTL-MR dataset, filter MR results, view volcano/forest/sensitivity plots, and open single-cell gene evidence |
+| Gene browse | `/browse` or `/static/browse.html` | Enter one gene, summarize MR evidence across datasets, and connect it to the single-cell atlas |
+| Bidirectional MR | `/trait-mr` or `/static/trait-mr.html` | Select a phenotype/NEN bidirectional MR dataset, switch instrument thresholds, and view phenotype MR results and figures |
+| Download | `/static/download.html` | Download the single-cell atlas, MR release tables, and links to external data sources |
+| Help | `/help` or `/static/help.html` | Screenshot tutorials for the three workflows, including AI report export |
+| About | `/about` or `/static/about.html` | Project information, summary statistics, and contact information |
 
-### 6.3 已实现的 API 能力
+### 6.3 Implemented API capabilities
 
-主要 API 包括：
+Main APIs include:
 
-- `/health`：服务健康检查，返回 atlas 路径、n_cells、status options。
-- `/api/mr/datasets`：eQTL-MR dataset catalog。
-- `/api/mr/methods`：MR 方法列表。
-- `/api/mr/query` 与 `/api/mr/query-async`：eQTL-MR 查询。
-- `/api/browse/query` 与 `/api/browse/query-async`：gene browse 查询。
-- `/api/trait-mr/datasets`：双向 MR dataset catalog。
-- `/api/trait-mr/query` 与 `/api/trait-mr/query-async`：双向 MR 查询。
-- `/api/query-jobs/{job_id}`：异步查询状态。
-- `/api/mr/plots/{plot_type}.{fmt}`、`/api/browse/plots/{plot_type}.{fmt}`、`/api/trait-mr/plots/{plot_type}.{fmt}`：MR 图导出。
-- `/api/gene/{gene}/context`：gene single-cell context。
-- `/api/gene/{gene}/literature`：gene + NEN literature lookup。
-- `/api/gene/{gene}/plots/{plot_name}.{fmt}`：single-cell gene figures。
-- `/api/*/export.xlsx`、`/api/*/export.csv`、`/api/*/export.md`：表格和 AI-readable Markdown 导出。
-- `/api/downloads/{resource_id}`：白名单大文件下载。
+- `/health`: Service health check. Returns the atlas path, n_cells, and status options.
+- `/api/mr/datasets`: eQTL-MR dataset catalog.
+- `/api/mr/methods`: MR method list.
+- `/api/mr/query` and `/api/mr/query-async`: eQTL-MR queries.
+- `/api/browse/query` and `/api/browse/query-async`: gene browse queries.
+- `/api/trait-mr/datasets`: Bidirectional MR dataset catalog.
+- `/api/trait-mr/query` and `/api/trait-mr/query-async`: bidirectional MR queries.
+- `/api/query-jobs/{job_id}`: Asynchronous query status.
+- `/api/mr/plots/{plot_type}.{fmt}`, `/api/browse/plots/{plot_type}.{fmt}`, `/api/trait-mr/plots/{plot_type}.{fmt}`: MR figure export.
+- `/api/gene/{gene}/context`: Gene single-cell context.
+- `/api/gene/{gene}/literature`: Gene plus NEN literature lookup.
+- `/api/gene/{gene}/plots/{plot_name}.{fmt}`: Single-cell gene figures.
+- `/api/*/export.xlsx`, `/api/*/export.csv`, `/api/*/export.md`: Table and AI-readable Markdown export.
+- `/api/downloads/{resource_id}`: Allowlisted large-file download.
 
-### 6.4 当前服务状态
+### 6.4 Current service status
 
-健康检查结果显示服务正常：
+The health check shows that the service is healthy:
 
 ```json
 {
@@ -316,104 +316,104 @@ Help 页面截图素材：32 个。
 }
 ```
 
-当前 git 状态：
+Current git status:
 
-- branch：`master`
-- 相对 `origin/master`：ahead 2 commits
-- 最近进度包括 sticky navigation、Help 页面说明更新、AI report 直接执行指令、Download 页面发布资源整理、single-cell density Nebulosa 渲染修复、Home 页面视觉优化等。
+- branch: `master`
+- relative to `origin/master`: ahead 2 commits
+- recent progress includes sticky navigation, Help page text updates, direct-execution instructions in the AI report, Download page release-resource cleanup, a single-cell density Nebulosa rendering fix, and Home page visual refinement.
 
 ---
 
-## 7. 当前项目进度总结
+## 7. Summary of current project progress
 
-### 7.1 已完成 / 基本可用
+### 7.1 Completed / usable
 
-1. 数据库基础框架
-   - 已有 NENIA portal 式网站。
-   - Home、About、Help、Download、eQTL & SC、Gene browse、Bidirectional MR 页面已形成完整导航。
-   - 顶部导航已改为 sticky，滚动时保持可见。
+1. Database foundation
+   - An NENIA portal-style website is in place.
+   - Home, About, Help, Download, eQTL & SC, Gene browse, and Bidirectional MR form a complete navigation set.
+   - The top navigation is sticky and stays visible while scrolling.
 
 2. eQTL-MR evidence workflow
-   - 10 个 eQTL-MR result datasets 已接入。
-   - 支持 dataset 选择、significance filter、MR method filter。
-   - 支持 ranked MR table、volcano plot、forest plot、sensitivity heatmap。
-   - 支持 CSV/Excel/Markdown 导出。
-   - 支持从 MR table 进入 gene-level single-cell evidence。
+   - 10 eQTL-MR result datasets are connected.
+   - Dataset selection, significance filters, and MR method filters are supported.
+   - Ranked MR tables, volcano plots, forest plots, and sensitivity heatmaps are supported.
+   - CSV, Excel, and Markdown export are supported.
+   - Users can move from an MR table into gene-level single-cell evidence.
 
 3. Gene browse workflow
-   - 支持输入 gene，选择一个或多个 dataset。
-   - 支持跨 dataset 汇总 gene-level MR evidence。
-   - 支持进入同一个 single-cell atlas evidence panel。
-   - 支持 gene-level AI-readable Markdown export。
+   - Users can enter a gene and select one or more datasets.
+   - Gene-level MR evidence can be summarized across datasets.
+   - The same single-cell atlas evidence panel is available.
+   - Gene-level AI-readable Markdown export is supported.
 
 4. Bidirectional MR workflow
-   - 已从 placeholder 变为 active workspace。
-   - 支持 GWAS -> FinnGen 与 FinnGen -> UKB 方向的双向 MR 结果。
-   - 支持 `1e-6` 与 `5e-8` instrument threshold 切换。
-   - 支持 table、volcano、forest、sensitivity heatmap、CSV/Excel/Markdown 导出。
-   - MR-PRESSO 与 sensitivity 解释规则已在页面中说明。
+   - The page has moved from a placeholder to an active workspace.
+   - Bidirectional MR results are supported for GWAS -> FinnGen and FinnGen -> UKB.
+   - Instrument thresholds of `1e-6` and `5e-8` can be switched.
+   - Tables, volcano plots, forest plots, sensitivity heatmaps, and CSV/Excel/Markdown export are supported.
+   - MR-PRESSO and sensitivity interpretation rules are explained on the page.
 
 5. Single-cell atlas integration
-   - final 171,430-cell atlas 已接入。
-   - 支持 organ/status/celltype context filters。
-   - 支持 gene feature、density、organ、celltype、status comparison 等图。
-   - atlas metadata 启动时 warm-up，gene plot frames 有缓存，减轻大图渲染压力。
-   - density plot 已改为 gene-specific Nebulosa renderer 逻辑，而不是普通 UMAP cell-density contour。
+   - The final 171,430-cell atlas is connected.
+   - Organ, status, and cell-type context filters are supported.
+   - Gene feature, density, organ, cell-type, and status-comparison figures are supported.
+   - Atlas metadata is warmed up at startup, and gene plot frames are cached, which reduces the cost of rendering large figures.
+   - The density plot uses gene-specific Nebulosa renderer logic, distinct from an ordinary UMAP cell-density contour.
 
 6. Download and release layer
-   - final QS/H5AD atlas 文件已通过白名单下载接口暴露。
-   - MR result release CSV ZIP 和 XLSX 工作簿已生成。
-   - Download 页面已整理为 compact/table-first 风格。
-   - prominent quick-download 使用确认 modal，避免误触发 GB 级下载。
+   - Final QS/H5AD atlas files are exposed through the allowlisted download endpoint.
+   - MR result release CSV ZIP files and XLSX workbooks have been generated.
+   - The Download page uses a compact, table-first layout.
+   - Prominent quick downloads use a confirmation modal so gigabyte-scale downloads are not started by accident.
 
 7. AI-readable report export
-   - eQTL & SC、Gene browse、Bidirectional MR 均支持 `.md` 导出。
-   - 模板要求下游 LLM 直接生成英文 biomedical report，不再反问用户要做什么。
-   - 报告包含当前 query、MR evidence、single-cell summary、figure-underlying tables 和后续文献检索提示。
+   - eQTL & SC, Gene browse, and Bidirectional MR all support `.md` export.
+   - The template asks the downstream LLM to write an English biomedical report directly, without asking the user what to do next.
+   - The report includes the current query, MR evidence, the single-cell summary, tables underlying the figures, and prompts for later literature search.
 
-8. Help/tutorial layer
-   - Help 页面已包含三条 walkthrough：eQTL & SC、Gene browse、Bidirectional MR。
-   - 包含截图式 step-by-step 说明和 AI export 使用说明。
+8. Help and tutorial layer
+   - The Help page contains three walkthroughs: eQTL & SC, Gene browse, and Bidirectional MR.
+   - It includes screenshot step-by-step instructions and instructions for using AI export.
 
-### 7.2 仍需继续完善 / 后续可做
+### 7.2 Still to refine / possible later work
 
-1. 公开发布前的文字统一
-   - 需要最终统一数据库命名、版本号、citation、contact、terms of use。
-   - About/Download 页面还需要在正式投稿前补齐正式 release metadata。
+1. Text consistency before public release
+   - Database naming, version number, citation, contact information, and terms of use still need a final pass.
+   - The About and Download pages still need formal release metadata before submission.
 
-2. 数据源与许可最终审查
-   - MR-raw 已有许可矩阵和 manifest 设计，但正式 release 前仍需逐项确认 raw data 是否可再分发，尤其 FinnGen 和外部 summary stats。
-   - 对外发布应优先发布 derived MR results 和 source pointers，而不是受限 raw summary stats。
+2. Final review of data sources and licenses
+   - MR-raw already has a license matrix and a manifest design. Before a formal release, each raw dataset still needs a check of whether it may be redistributed, especially FinnGen and external summary statistics.
+   - A public release should prefer derived MR results and source pointers over restricted raw summary statistics.
 
-3. 结果解释与 evidence tier
-   - 目前网站已支持 FDR、sensitivity、MR-PRESSO 等展示。
-   - 如果论文或数据库正式版本需要 evidence tier，需要把 Tier 规则从配置层进一步落到网站排序/标签/下载表中。
+3. Result interpretation and evidence tiers
+   - The website already displays FDR, sensitivity, and MR-PRESSO.
+   - If a paper or a formal database release needs evidence tiers, the Tier rules in the configuration layer still need to be applied to website ranking, labels, and download tables.
 
-4. Figure 和论文材料
-   - Figure 1A 需要把“数据源 -> registry/QC -> MR 分析 -> 单细胞图谱 -> web portal -> export/report”画成一个总 workflow。
-   - Figure 1B/1C 后续可考虑展示 atlas 组成、数据库页面截图或代表性 gene evidence case。
+4. Figures and manuscript materials
+   - Figure 1A should draw the overall workflow as data sources -> registry/QC -> MR analysis -> single-cell atlas -> web portal -> export/report.
+   - Figure 1B/1C can later show atlas composition, database page screenshots, or a representative gene-evidence case.
 
-5. 部署层
-   - systemd service 模板已存在，当前本机服务可用。
-   - 如果给外部用户访问，需要正式域名、HTTPS、反向代理、访问控制和日志策略。
+5. Deployment layer
+   - A systemd service template already exists, and the local service is usable.
+   - External access needs a formal domain name, HTTPS, a reverse proxy, access control, and a logging policy.
 
 ---
 
-## 8. Figure 1A workflow 绘图说明
+## 8. Figure 1A workflow drawing notes
 
-Figure 1A 建议画成从左到右的 6 个主模块，强调“数据来源—分析—整合—网站—输出”的证据流。不要画成单纯网站截图；Figure 1A 应该是整个 NENIA 的 project workflow。
+Draw Figure 1A as six main modules from left to right. Emphasize the evidence flow from data sources through analysis, integration, the website, and outputs. Do not draw it as a website screenshot alone. Figure 1A should be the project workflow for NENIA as a whole.
 
-### 8.1 推荐主标题
+### 8.1 Recommended main title
 
 **Figure 1A. Overview of the NENIA construction and evidence workflow**
 
-或更简洁：
+Or, more briefly:
 
 **NENIA workflow**
 
-### 8.2 推荐整体结构
+### 8.2 Recommended overall structure
 
-建议采用横向流程图，6 个大块：
+Use a horizontal flow with six large blocks:
 
 1. Public genetic and molecular resources
 2. NEN trait registry and data harmonization
@@ -422,13 +422,13 @@ Figure 1A 建议画成从左到右的 6 个主模块，强调“数据来源—�
 5. Interactive NENIA portal
 6. User-facing outputs
 
-### 8.3 每个图块应包含的内容
+### 8.3 Content for each block
 
-#### Block 1：Public genetic and molecular resources
+#### Block 1: Public genetic and molecular resources
 
-视觉元素：数据库/文件图标。
+Visual elements: database and file icons.
 
-建议写入：
+Suggested labels:
 
 - FinnGen R12 NEN endpoints
 - GWAS Catalog / OpenGWAS cancer traits
@@ -436,13 +436,13 @@ Figure 1A 建议画成从左到右的 6 个主模块，强调“数据来源—�
 - eQTL resources
 - External source manifests
 
-含义：项目首先从公开 summary statistics 和 QTL 资源中整理 NEN 相关 outcome、trait 和 gene-expression exposure。
+Meaning: the project first organizes NEN-related outcomes, traits, and gene-expression exposures from public summary statistics and QTL resources.
 
-#### Block 2：NEN registry and harmonization
+#### Block 2: NEN registry and harmonization
 
-视觉元素：清单、标准化、QC funnel。
+Visual elements: a checklist, standardization, and a QC funnel.
 
-建议写入：
+Suggested labels:
 
 - NEN outcome registry
 - Organ / histology / control definition
@@ -451,13 +451,13 @@ Figure 1A 建议画成从左到右的 6 个主模块，强调“数据来源—�
 - Instrument selection: 5e-8 and 1e-6
 - Provenance and license checks
 
-含义：NEN 表型不能简单合并，需要区分器官、histology、对照定义、来源版本和许可边界。
+Meaning: NEN phenotypes cannot be merged naively. Organ, histology, control definition, source version, and license boundary must stay distinct.
 
-#### Block 3：MR analysis layer
+#### Block 3: MR analysis layer
 
-视觉元素：分析 pipeline、因果箭头、统计图标。
+Visual elements: an analysis pipeline, causal arrows, and statistical icons.
 
-建议写入：
+Suggested labels:
 
 - eQTL -> NEN MR
 - Trait -> NEN and NEN -> Trait bidirectional MR
@@ -465,13 +465,13 @@ Figure 1A 建议画成从左到右的 6 个主模块，强调“数据来源—�
 - Sensitivity: heterogeneity, pleiotropy, MR-PRESSO
 - FDR and ranked evidence tables
 
-含义：这里产生网站中的核心 MR result tables 和 volcano/forest/sensitivity figures。
+Meaning: this block produces the core MR result tables and the volcano, forest, and sensitivity figures shown on the website.
 
-#### Block 4：Four-organ NEN single-cell atlas
+#### Block 4: Four-organ NEN single-cell atlas
 
-视觉元素：UMAP、细胞点图、四器官图标。
+Visual elements: a UMAP, a cell-point plot, and four-organ icons.
 
-建议写入：
+Suggested labels:
 
 - 171,430 cells
 - 88 samples
@@ -480,13 +480,13 @@ Figure 1A 建议画成从左到右的 6 个主模块，强调“数据来源—�
 - 12 broad cell types
 - Gene expression by organ/status/cell type
 
-含义：单细胞 atlas 用于给 MR 候选基因提供组织和细胞类型层面的表达背景。
+Meaning: the single-cell atlas supplies tissue- and cell-type-level expression context for MR candidate genes.
 
-#### Block 5：Interactive NENIA portal
+#### Block 5: Interactive NENIA portal
 
-视觉元素：网页窗口/portal 图标。
+Visual elements: a browser window or portal icon.
 
-建议写入：
+Suggested labels:
 
 - eQTL & SC workspace
 - Gene browse
@@ -495,13 +495,13 @@ Figure 1A 建议画成从左到右的 6 个主模块，强调“数据来源—�
 - Help / About
 - FastAPI + interactive frontend
 
-含义：网站把 MR 结果和单细胞证据整合为可检索、可交互、可下载的数据库界面。
+Meaning: the website combines MR results and single-cell evidence in a searchable, interactive, downloadable database interface.
 
-#### Block 6：User-facing outputs
+#### Block 6: User-facing outputs
 
-视觉元素：下载、报告、图表图标。
+Visual elements: download, report, and chart icons.
 
-建议写入：
+Suggested labels:
 
 - Ranked MR tables
 - Volcano / forest / sensitivity plots
@@ -510,27 +510,27 @@ Figure 1A 建议画成从左到右的 6 个主模块，强调“数据来源—�
 - AI-readable Markdown reports
 - Literature-search prompts
 
-含义：用户最终获得可读、可下载、可复用的证据结果，既可用于人工解读，也可用于 LLM 辅助报告生成。
+Meaning: the user receives readable, downloadable, reusable evidence that can be interpreted manually or used to generate an LLM-assisted report.
 
-### 8.4 推荐图中关键箭头
+### 8.4 Recommended key arrows
 
-主线箭头：
+Main arrow:
 
 `Public data resources -> Registry and harmonization -> MR analysis -> NENIA portal -> Tables/Figures/Reports`
 
-并行输入箭头：
+Parallel input arrow:
 
 `Four-organ single-cell atlas -> NENIA portal`
 
-从 MR 到单细胞的连接箭头：
+Link from MR to single-cell data:
 
 `Significant MR genes -> Gene-level single-cell evidence`
 
-从 portal 到输出：
+From the portal to outputs:
 
 `Interactive query -> downloadable results and AI-readable report`
 
-### 8.5 Mermaid 草图，可给绘图人员参考
+### 8.5 Mermaid sketch for the illustrator
 
 ```mermaid
 flowchart LR
@@ -547,28 +547,28 @@ flowchart LR
     C -. significant MR genes .-> D
 ```
 
-### 8.6 画图风格建议
+### 8.6 Drawing-style notes
 
-- 整体用简洁的 publication workflow，而不是复杂软件架构图。
-- 左侧用浅蓝/灰色表示 public genetic resources。
-- 中间 MR analysis 用橙色或紫色强调 causal inference。
-- 单细胞 atlas 用绿色或青色，配 UMAP/细胞点元素。
-- Web portal 用深蓝或墨绿色，突出 NENIA。
-- 输出层用中性灰 + 高亮按钮式图标，表示 download/report。
-- 尽量避免过多技术路径名；路径可以放在本文档，不建议放进 Figure 1A。
-- Figure 1A 中的数字建议只放最重要的：`171,430 cells`、`88 samples`、`4 organs`、`10 eQTL-MR datasets`、`10 bidirectional MR dataset families`。
-
----
-
-## 9. 可直接给绘图人员的简短版本
-
-请画一个从左到右的 NENIA workflow。左侧是公开数据来源，包括 FinnGen R12 NEN endpoints、GWAS Catalog/OpenGWAS cancer traits、UKB Neale traits 和 eQTL resources。第二步是 NEN trait registry 和 harmonization，突出 organ、histology、control definition、trait mapping、allele harmonization、instrument selection（5e-8 and 1e-6）和 provenance/license checks。第三步是 MR analysis，包括 eQTL -> NEN MR、Trait -> NEN MR、NEN -> Trait MR、IVW/MR-Egger/Weighted median、heterogeneity、pleiotropy、MR-PRESSO 和 FDR-ranked tables。并行输入一个 four-organ single-cell atlas，标注 171,430 cells、88 samples、lung/pancreas/small intestine/stomach、tumor and normal tissues、12 broad cell types。MR 结果和单细胞 atlas 一起进入 Interactive NENIA portal，portal 包含 eQTL & SC、Gene browse、Bidirectional MR、Download、Help/About。最右侧输出 ranked MR tables、volcano/forest/sensitivity plots、single-cell gene figures、CSV/XLSX/QS/H5AD downloads 和 AI-readable Markdown reports。
+- Use a clean publication workflow, and keep it simpler than a software architecture diagram.
+- Use light blue or gray on the left for public genetic resources.
+- Use orange or purple for the central MR analysis to emphasize causal inference.
+- Use green or cyan for the single-cell atlas, with UMAP or cell-point elements.
+- Use deep blue or dark green for the web portal so NENIA stands out.
+- Use neutral gray plus highlighted button-style icons for the output layer to indicate download and report.
+- Keep technical path names out of the figure. Paths belong in this document, and they should stay out of Figure 1A.
+- Put only the most important numbers in Figure 1A: `171,430 cells`, `88 samples`, `4 organs`, `10 eQTL-MR datasets`, and `10 bidirectional MR dataset families`.
 
 ---
 
-## 10. 本文档依据的当前文件与接口
+## 9. Short version that can be given directly to the illustrator
 
-本说明主要依据以下当前项目文件与接口整理：
+Draw an NENIA workflow from left to right. On the left are public data sources, including FinnGen R12 NEN endpoints, GWAS Catalog/OpenGWAS cancer traits, UKB Neale traits, and eQTL resources. The second step is the NEN trait registry and harmonization. Highlight organ, histology, control definition, trait mapping, allele harmonization, instrument selection (5e-8 and 1e-6), and provenance/license checks. The third step is MR analysis, including eQTL -> NEN MR, Trait -> NEN MR, NEN -> Trait MR, IVW/MR-Egger/Weighted median, heterogeneity, pleiotropy, MR-PRESSO, and FDR-ranked tables. In parallel, add a four-organ single-cell atlas labeled with 171,430 cells, 88 samples, lung/pancreas/small intestine/stomach, tumor and normal tissues, and 12 broad cell types. MR results and the single-cell atlas both enter the Interactive NENIA portal. The portal contains eQTL & SC, Gene browse, Bidirectional MR, Download, and Help/About. On the far right, the outputs are ranked MR tables, volcano/forest/sensitivity plots, single-cell gene figures, CSV/XLSX/QS/H5AD downloads, and AI-readable Markdown reports.
+
+---
+
+## 10. Current files and interfaces used for this document
+
+This note is based mainly on the following current project files and interfaces:
 
 - `<repo-root>/README.md`
 - `/data/NEN-MR/MR-raw/docs/*.md`
@@ -580,4 +580,4 @@ flowchart LR
 - `<repo-root>/visualization_app/backend/api.py`
 - `<repo-root>/visualization_app/static/*.html`
 - `<repo-root>/tests/*.py`
-- 服务健康检查：`http://127.0.0.1:18080/health`
+- Service health check: `http://127.0.0.1:18080/health`

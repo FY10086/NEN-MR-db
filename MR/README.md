@@ -1,9 +1,11 @@
 # MR
 
-NENIA 的孟德尔随机化分析代码。
+Mendelian randomization analysis code for NENIA.
 
-这三个脚本的结果是平台数据库直接读取的表：
+These scripts produce the result tables read directly by the platform:
 
-- `eQTL_mr.R`：eQTL 对结局的单向 MR，输出 `MR_analysis/results/eQTL_*.csv`
-- `gwascatalog_vs_finngen_mr_batch.R`：GWAS Catalog 对 FinnGen 的双向 MR，输出 `MR_analysis/results/双病/`
-- `finngen_vs_ukb_mr_batch.R`：FinnGen 对 UK Biobank 的双向 MR，输出 `MR_analysis/results/finngen_ukb/`
+- `eQTL_mr.R`: one-way MR from eQTL exposures to outcomes. Writes `MR_analysis/results/eQTL_*.csv`.
+- `gwascatalog_vs_finngen_mr_batch.R`: bidirectional MR between a GWAS Catalog study and FinnGen. Writes files under `MR_analysis/results/双病/`.
+- `finngen_vs_ukb_mr_batch.R`: bidirectional MR between FinnGen and UK Biobank. Writes files under `MR_analysis/results/finngen_ukb/`.
+
+Set the input and output locations with environment variables or command-line arguments. Do not put private paths or credentials in these scripts.

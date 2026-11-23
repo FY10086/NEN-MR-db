@@ -1,3 +1,3 @@
 # Single cell
 
-NENIA 的单细胞处理代码放在这个目录。
+Single-cell processing code for NENIA belongs in this directory.

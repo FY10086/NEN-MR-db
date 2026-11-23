@@ -164,10 +164,7 @@ class FrontendContractTests(unittest.TestCase):
             "3 data sources: FinnGen R12, GWAS Catalog, UKB Neale",
             "Neuroendocrine Neoplasms Single-Cell Atlas",
             "Contact Us",
-            "Dr Lei Tang",
-            "Dr Chao Yu",
-            "Dr Xiaotian Zhang",
-            "Dr Xuedong Wei",
+            "Contact details are not published in this repository.",
             "News and Update",
         ]
         for token in required_tokens:
