@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gene browse | NENIA</title>
+    <link rel="stylesheet" href="/static/css/style.css?v=20260713-dataset-cell">
+    <script>
+        (function () {
+            try {
+                const storedTheme = localStorage.getItem("nen-theme");
+                document.documentElement.dataset.theme = storedTheme === "dark" ? "dark" : "light";
+            } catch (error) {
+                document.documentElement.dataset.theme = "light";
+            }
+        }());
+    </script>
+</head>
+<body class="browse-page" data-view="landing">
+    <div class="ambient-shell" aria-hidden="true">
+        <div class="ambient ambient-a"></div>
+        <div class="ambient ambient-b"></div>
+        <div class="ambient ambient-c"></div>
+        <div class="grain-layer"></div>
+    </div>
+
+    <header class="portal-site-header">
+        <div class="portal-site-header-inner">
+            <a class="portal-brand" href="/static/index.html">NENIA</a>
+            <div class="portal-header-actions">
+                <nav class="portal-nav" aria-label="Primary">
+                    <a class="portal-nav-link" href="/static/index.html">Home</a>
+                    <a class="portal-nav-link" href="/static/eqtl.html">eQTL & SC</a>
+                    <a class="portal-nav-link is-active" href="/static/browse.html" aria-current="page">Gene browse</a>
+                    <a class="portal-nav-link" href="/static/trait-mr.html">Bidirectional MR</a>
+                    <a class="portal-nav-link" href="/static/download.html">Download</a>
+                    <a class="portal-nav-link" href="/static/help.html">Help</a>
+                    <a class="portal-nav-link" href="/static/about.html">About me</a>
+                </nav>
+                <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Dark</button>
+            </div>
+        </div>
+    </header>
+
+    <div class="app-shell">
+        <aside class="sidebar">
+            <div class="sidebar-inner">
+                <nav class="view-rail" aria-label="Workflow">
+                    <button id="nav-landing" class="rail-chip active" type="button">Search</button>
+                    <button id="nav-results" class="rail-chip" type="button" disabled>Results</button>
+                    <button id="nav-gene" class="rail-chip" type="button" disabled>Single-cell</button>
+                </nav>
+
+                <section class="sidebar-panel query-panel">
+                    <div class="panel-kicker">
+                        <span class="eyebrow">Browse Builder</span>
+                        <span id="query-state-badge" class="status-pill">Idle</span>
+                    </div>
+
+                    <select id="dataset-select" class="sr-only" aria-hidden="true" tabindex="-1"></select>
+
+                    <div class="control-grid">
+                        <label class="control-block">
+                            <span>Significance</span>
+                            <select id="significance-mode">
+                                <option value="none">None</option>
+                                <option value="pval">p &lt; threshold</option>
+                                <option value="fdr">fdr &lt; threshold</option>
+                            </select>
+                        </label>
+
+                        <label class="control-block">
+                            <span>Threshold</span>
+                            <input id="significance-threshold" type="number" min="0" max="1" step="0.001" value="0.05">
+                        </label>
+                    </div>
+
+                    <div class="control-block">
+                        <span>MR Methods</span>
+                        <div id="method-options" class="method-grid"></div>
+                    </div>
+
+                    <button id="run-query" class="primary-btn" type="button">Run Browse Query</button>
+                </section>
+
+                <section class="sidebar-panel compact-panel">
+                    <div class="panel-kicker">
+                        <span class="eyebrow">Session Snapshot</span>
+                    </div>
+                    <div class="snapshot-grid">
+                        <article class="snapshot-card snapshot-wide">
+                            <span class="snapshot-label">Gene</span>
+                            <strong id="active-gene-label">TP53</strong>
+                        </article>
+                        <article class="snapshot-card">
+                            <span class="snapshot-label">Rows</span>
+                            <strong id="matched-rows">0</strong>
+                        </article>
+                        <article class="snapshot-card">
+                            <span class="snapshot-label">Scope</span>
+                            <strong id="active-scope-label">All</strong>
+                        </article>
+                    </div>
+                </section>
+            </div>
+        </aside>
+
+        <main class="workspace">
+            <section id="landing-view" class="view-panel">
+                <header class="workspace-hero workspace-hero-tight browse-hero">
+                    <div class="hero-copy">
+                        <p class="eyebrow">Gene-first Browse</p>
+                        <h2 class="hero-title-wide">Search one gene across eQTL MR datasets.</h2>
+                        <p class="workspace-copy">
+                            Enter a gene symbol, choose one or more datasets, then review cross-dataset MR evidence and single-cell atlas views.
+                        </p>
+                    </div>
+                </header>
+
+                <div class="landing-layout">
+                    <section class="section-card catalog-card">
+                        <div class="browse-main-query">
+                            <label class="control-block browse-gene-control">
+                                <span>Gene Name</span>
+                                <input id="gene-input" type="text" value="TP53" placeholder="TP53" autocomplete="off" spellcheck="false">
+                            </label>
+                        </div>
+                        <div class="card-head">
+                            <div>
+                                <p class="eyebrow">Dataset Scope</p>
+                                <h3>Available eQTL result sets</h3>
+                            </div>
+                            <span id="dataset-count" class="meta-chip">0 records</span>
+                        </div>
+                        <div class="browse-selection-actions" aria-label="Dataset selection actions">
+                            <button id="dataset-select-all" class="ghost-btn" type="button">All</button>
+                            <button id="dataset-reset" class="ghost-btn" type="button">Reset</button>
+                        </div>
+                        <div id="dataset-catalog-list" class="dataset-catalog browse-dataset-catalog"></div>
+                    </section>
+                </div>
+            </section>
+
+            <section id="results-view" class="view-panel hidden">
+                <header class="workspace-hero workspace-hero-tight">
+                    <div class="hero-copy">
+                        <p class="eyebrow">Browse Results</p>
+                        <h2 id="results-title">Cross-dataset MR evidence</h2>
+                        <p id="query-summary" class="workspace-copy"></p>
+                    </div>
+                    <div class="workspace-actions">
+                        <button id="back-to-search" class="ghost-btn" type="button">Back To Search</button>
+                        <a id="result-csv-download" class="ghost-btn" href="#" download>Download CSV</a>
+                        <a id="result-excel-download" class="ghost-btn" href="#" download>Download Excel</a>
+                    </div>
+                </header>
+
+                <section class="summary-ribbon">
+                    <article class="ribbon-card">
+                        <span class="metric-label">Gene</span>
+                        <strong id="summary-gene">-</strong>
+                    </article>
+                    <article class="ribbon-card">
+                        <span class="metric-label">Rows</span>
+                        <strong id="summary-row-count">0</strong>
+                    </article>
+                    <article class="ribbon-card">
+                        <span class="metric-label">Datasets</span>
+                        <strong id="summary-dataset-count">0</strong>
+                    </article>
+                    <article class="ribbon-card ribbon-card-wide">
+                        <span class="metric-label">Reading Window</span>
+                        <strong id="results-window-range">Rows 0-0</strong>
+                    </article>
+                </section>
+
+                <section class="section-card catalog-card browse-results-query-card">
+                    <div class="browse-main-query">
+                        <label class="control-block browse-gene-control">
+                            <span>Gene Name</span>
+                            <input id="results-gene-input" type="text" value="TP53" placeholder="TP53" autocomplete="off" spellcheck="false">
+                        </label>
+                        <button id="results-run-query" class="primary-btn" type="button">Run Browse Query</button>
+                    </div>
+                    <div class="card-head">
+                        <div>
+                            <p class="eyebrow">Dataset Scope</p>
+                            <h3>Available eQTL result sets</h3>
+                        </div>
+                        <span id="results-dataset-count" class="meta-chip">0 records</span>
+                    </div>
+                    <div class="browse-selection-actions" aria-label="Dataset selection actions">
+                        <button id="results-dataset-select-all" class="ghost-btn" type="button">All</button>
+                        <button id="results-dataset-reset" class="ghost-btn" type="button">Reset</button>
+                    </div>
+                    <div id="results-dataset-catalog-list" class="dataset-catalog browse-dataset-catalog"></div>
+                </section>
+
+                <section class="section-card table-card">
+                    <div class="card-head">
+                        <div>
+                            <p class="eyebrow">MR Table</p>
+                            <h3>Gene evidence by dataset</h3>
+                        </div>
+                        <span id="page-indicator" class="meta-chip">Page 1 / 1</span>
+                    </div>
+                    <div class="trait-table-notes" aria-label="MR table interpretation notes">
+                        <article class="trait-table-note-card">
+                            <p>Each row treats the selected gene expression feature as the exposure and the corresponding neuroendocrine neoplasm endpoint as the outcome. Dataset labels keep the tumor type and source project visible across FinnGen and GWAS Catalog result sets.</p>
+                        </article>
+                        <article class="trait-table-note-card">
+                            <p>Sensitivity analyses follow the number of instruments: records with one SNP are not tested, two SNPs report heterogeneity only, three SNPs report heterogeneity and pleiotropy, and four or more SNPs report the full set. MR-PRESSO global test P values are reported only when nsnp &gt;= 4.</p>
+                        </article>
+                    </div>
+
+                    <div class="table-wrap browse-table-wrap">
+                        <table id="results-table">
+                            <thead>
+                                <tr>
+                                    <th>Dataset</th>
+                                    <th>Gene</th>
+                                    <th>Method</th>
+                                    <th>Beta</th>
+                                    <th>SE</th>
+                                    <th>or</th>
+                                    <th>or_lci95</th>
+                                    <th>or_uci95</th>
+                                    <th>pval</th>
+                                    <th>fdr</th>
+                                    <th>heterogeneity_pval</th>
+                                    <th>pleiotropy_pval</th>
+                                    <th>mrpresso_pval</th>
+                                    <th>nsnp</th>
+                                    <th>NEN Cancer Type</th>
+                                </tr>
+                            </thead>
+                            <tbody id="results-table-body"></tbody>
+                        </table>
+                    </div>
+
+                    <div id="results-pagination" class="pagination-bar">
+                        <button id="page-prev" class="ghost-btn" type="button">Previous</button>
+                        <button id="page-next" class="ghost-btn" type="button">Next</button>
+                    </div>
+                </section>
+
+                <article class="section-card figure-intro-card">
+                    <div class="card-head">
+                        <div>
+                            <p class="eyebrow">Figure Panel</p>
+                            <h3>Interpretation figures for the active MR result set</h3>
+                        </div>
+                    </div>
+                    <div class="figure-intro-notes" aria-label="Figure interpretation notes">
+                        <article class="figure-intro-note-card">
+                            <p>Double-click any figure to enlarge it. Each card provides both PNG and PDF downloads. The forest plot and heatmap show one row for each selected dataset with available MR evidence for the active gene.</p>
+                        </article>
+                        <article class="figure-intro-note-card">
+                            <p>In the sensitivity heatmap, values below 0.05 are shown using a distinct highlight color, whereas values from 0.05 to 1 are mapped to the shared red-to-blue legend scale.</p>
+                        </article>
+                    </div>
+                </article>
+
+                <section class="results-figure-grid browse-figure-grid">
+                    <article class="section-card evidence-card evidence-card-large">
+                        <div class="card-head">
+                            <div>
+                                <p class="eyebrow">Forest</p>
+                                <h3>Project Forest Plot</h3>
+                            </div>
+                            <div class="download-pair">
+                                <a id="forest-download-png" class="inline-link" href="#" download>PNG</a>
+                                <a id="forest-download-pdf" class="inline-link" href="#" download>PDF</a>
+                            </div>
+                        </div>
+                        <div class="media-frame is-loading" data-media-frame>
+                            <div class="media-loader"><span></span></div>
+                            <img id="mr-forest-image" alt="Browse forest plot with project labels">
+                        </div>
+                    </article>
+
+                    <article class="section-card evidence-card evidence-card-large">
+                        <div class="card-head">
+                            <div>
+                                <p class="eyebrow">Heatmap</p>
+                                <h3>Project Sensitivity Heatmap</h3>
+                            </div>
+                            <div class="download-pair">
+                                <a id="heatmap-download-png" class="inline-link" href="#" download>PNG</a>
+                                <a id="heatmap-download-pdf" class="inline-link" href="#" download>PDF</a>
+                            </div>
+                        </div>
+                        <div class="media-frame is-loading" data-media-frame>
+                            <div class="media-loader"><span></span></div>
+                            <img id="mr-heatmap-image" alt="Browse sensitivity heatmap with project labels">
+                        </div>
+                    </article>
+                </section>
+
+                <section id="single-cell-view" class="browse-single-cell-panel">
+                    <div class="gene-top-grid">
+                        <section class="section-card filter-card">
+                            <div class="card-head">
+                                <div>
+                                    <p class="eyebrow">Single-cell Filters</p>
+                                    <h3>Atlas Feature Selection Scope</h3>
+                                </div>
+                                <div id="gene-meta-pills" class="meta-pills"></div>
+                            </div>
+
+                            <div class="filter-grid compact gene-filter-grid">
+                                <label class="control-block multi-select-block">
+                                    <span>Organ</span>
+                                    <select id="gene-organ-filter"></select>
+                                    <div class="multi-select-toolbar">
+                                        <div id="gene-organ-selected" class="multi-select-pool" aria-live="polite"></div>
+                                        <div class="multi-select-actions">
+                                            <button id="gene-organ-apply" class="ghost-btn multi-select-apply" type="button">Apply Organ</button>
+                                            <button id="gene-organ-reset" class="ghost-btn multi-select-reset" type="button">Reset Organ</button>
+                                        </div>
+                                    </div>
+                                </label>
+                                <label class="control-block multi-select-block">
+                                    <span>Status</span>
+                                    <select id="gene-status-filter"></select>
+                                    <div class="multi-select-toolbar">
+                                        <div id="gene-status-selected" class="multi-select-pool" aria-live="polite"></div>
+                                        <div class="multi-select-actions">
+                                            <button id="gene-status-apply" class="ghost-btn multi-select-apply" type="button">Apply Status</button>
+                                            <button id="gene-status-reset" class="ghost-btn multi-select-reset" type="button">Reset Status</button>
+                                        </div>
+                                    </div>
+                                </label>
+                                <label class="control-block multi-select-block">
+                                    <span>Celltype</span>
+                                    <select id="gene-celltype-filter"></select>
+                                    <div class="multi-select-toolbar">
+                                        <div id="gene-celltype-selected" class="multi-select-pool" aria-live="polite"></div>
+                                        <div class="multi-select-actions">
+                                            <button id="gene-celltype-apply" class="ghost-btn multi-select-apply" type="button">Apply Celltype</button>
+                                            <button id="gene-celltype-reset" class="ghost-btn multi-select-reset" type="button">Reset Celltype</button>
+                                        </div>
+                                    </div>
+                                </label>
+                            </div>
+
+                            <div id="gene-empty-state" class="empty-state hidden"></div>
+                        </section>
+
+                        <aside class="section-card gene-note-card">
+                            <div class="card-head">
+                                <div>
+                                    <p class="eyebrow">Board</p>
+                                    <h3>Selected Atlas Features</h3>
+                                </div>
+                            </div>
+                            <div class="mini-metrics">
+                                <span class="meta-pill" id="gene-current-organ">Organ: Any</span>
+                                <span class="meta-pill" id="gene-current-status">Status: Any</span>
+                                <span class="meta-pill" id="gene-current-celltype">Celltype: Any</span>
+                            </div>
+                        </aside>
+                    </div>
+
+                    <section class="canvas-grid">
+                        <article class="section-card canvas-card canvas-card-feature">
+                            <div class="card-head">
+                                <div><h3>Feature Plot</h3></div>
+                                <div class="download-pair">
+                                    <a id="gene-feature-download-png" class="inline-link" href="#" download>PNG</a>
+                                    <a id="gene-feature-download-pdf" class="inline-link" href="#" download>PDF</a>
+                                </div>
+                            </div>
+                            <div class="media-frame is-loading" data-media-frame>
+                                <div class="media-loader"><span></span></div>
+                                <img id="gene-feature-image" alt="Feature plot">
+                            </div>
+                        </article>
+
+                        <article class="section-card canvas-card">
+                            <div class="card-head">
+                                <div><h3>Expression Density</h3></div>
+                                <div class="download-pair">
+                                    <a id="gene-density-download-png" class="inline-link" href="#" download>PNG</a>
+                                    <a id="gene-density-download-pdf" class="inline-link" href="#" download>PDF</a>
+                                </div>
+                            </div>
+                            <div class="media-frame is-loading" data-media-frame>
+                                <div class="media-loader"><span></span></div>
+                                <img id="gene-density-image" alt="Density plot">
+                            </div>
+                        </article>
+
+                        <article class="section-card canvas-card">
+                            <div class="card-head">
+                                <div><h3>Organ View</h3></div>
+                                <div class="download-pair">
+                                    <a id="gene-organ-download-png" class="inline-link" href="#" download>PNG</a>
+                                    <a id="gene-organ-download-pdf" class="inline-link" href="#" download>PDF</a>
+                                </div>
+                            </div>
+                            <div class="media-frame is-loading" data-media-frame>
+                                <div class="media-loader"><span></span></div>
+                                <img id="gene-organ-image" alt="Organ view">
+                            </div>
+                        </article>
+
+                        <article class="section-card canvas-card">
+                            <div class="card-head">
+                                <div><h3>Status View</h3></div>
+                                <div class="download-pair">
+                                    <a id="gene-status-download-png" class="inline-link" href="#" download>PNG</a>
+                                    <a id="gene-status-download-pdf" class="inline-link" href="#" download>PDF</a>
+                                </div>
+                            </div>
+                            <div class="media-frame is-loading" data-media-frame>
+                                <div class="media-loader"><span></span></div>
+                                <img id="gene-status-image" alt="Status view">
+                            </div>
+                        </article>
+
+                        <article class="section-card canvas-card">
+                            <div class="card-head">
+                                <div><h3>Celltype View</h3></div>
+                                <div class="download-pair">
+                                    <a id="gene-celltype-download-png" class="inline-link" href="#" download>PNG</a>
+                                    <a id="gene-celltype-download-pdf" class="inline-link" href="#" download>PDF</a>
+                                </div>
+                            </div>
+                            <div class="media-frame is-loading" data-media-frame>
+                                <div class="media-loader"><span></span></div>
+                                <img id="gene-celltype-image" alt="Celltype view">
+                            </div>
+                        </article>
+
+                        <article class="section-card canvas-card">
+                            <div class="card-head">
+                                <div><h3>Status Comparison</h3></div>
+                                <div class="download-pair">
+                                    <a id="gene-status-compare-download-png" class="inline-link" href="#" download>PNG</a>
+                                    <a id="gene-status-compare-download-pdf" class="inline-link" href="#" download>PDF</a>
+                                </div>
+                            </div>
+                            <div class="media-frame is-loading" data-media-frame>
+                                <div class="media-loader"><span></span></div>
+                                <img id="gene-status-compare-image" alt="Status comparison view">
+                            </div>
+                        </article>
+                    </section>
+                </section>
+
+                <section class="section-card ai-chat-card" aria-labelledby="ai-chat-title">
+                    <div class="card-head ai-chat-head">
+                        <div>
+                            <p class="eyebrow">AI Overview</p>
+                            <h3 id="ai-chat-title">AI Result Interpretation</h3>
+                        </div>
+                        <a id="ai-report-download" class="ghost-btn" href="#" download>Export AI report (.md)</a>
+                    </div>
+                    <p class="ai-chat-note">
+                        This panel uses the configured AI service to analyze results and answer questions. If AI chat is disabled, use Export AI report to obtain the standardized output and submit it to an LLM.
+                    </p>
+                    <div id="ai-chat-messages" class="ai-chat-messages" aria-live="polite"></div>
+                    <div id="ai-chat-status" class="ai-chat-status">Click Send to interpret the current analysis result.</div>
+                    <div class="ai-chat-composer">
+                        <label class="control-block ai-chat-input-block" for="ai-chat-input">
+                            <span>Follow-up question</span>
+                            <textarea id="ai-chat-input" rows="3" placeholder="Ask a follow-up question about the current result"></textarea>
+                        </label>
+                        <button id="ai-chat-send" class="ghost-btn" type="button">Send</button>
+                    </div>
+                </section>
+            </section>
+        </main>
+    </div>
+
+    <footer class="site-record-footer" aria-label="Site footer">
+        <span>NENIA</span>
+    </footer>
+
+    <div id="toast" class="toast"></div>
+    <div id="image-lightbox" class="image-lightbox hidden" aria-hidden="true">
+        <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close image viewer">Close</button>
+        <div class="lightbox-panel">
+            <img id="lightbox-image" alt="Expanded figure">
+            <p id="lightbox-caption" class="lightbox-caption"></p>
+        </div>
+    </div>
+    <script src="/static/js/theme.js?v=20260604h"></script>
+    <script src="/static/vendor/gsap.min.js?v=20260410a"></script>
+    <script src="/static/js/browse.js?v=20260713-sc-vector-pdf"></script>
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>About | NENIA</title>
+    <link rel="stylesheet" href="/static/css/style.css?v=20260630icp">
+    <script>
+        (function () {
+            try {
+                const storedTheme = localStorage.getItem("nen-theme");
+                document.documentElement.dataset.theme = storedTheme === "dark" ? "dark" : "light";
+            } catch (error) {
+                document.documentElement.dataset.theme = "light";
+            }
+        }());
+    </script>
+</head>
+<body class="portal-page">
+    <div class="ambient-shell" aria-hidden="true">
+        <div class="ambient ambient-a"></div>
+        <div class="ambient ambient-b"></div>
+        <div class="ambient ambient-c"></div>
+        <div class="grain-layer"></div>
+    </div>
+
+    <header class="portal-site-header">
+        <div class="portal-site-header-inner">
+            <a class="portal-brand" href="/static/index.html">NENIA</a>
+            <div class="portal-header-actions">
+                <nav class="portal-nav" aria-label="Primary">
+                    <a class="portal-nav-link" href="/static/index.html">Home</a>
+                    <a class="portal-nav-link" href="/static/eqtl.html">eQTL & SC</a>
+                    <a class="portal-nav-link" href="/static/browse.html">Gene browse</a>
+                    <a class="portal-nav-link" href="/static/trait-mr.html">Bidirectional MR</a>
+                    <a class="portal-nav-link" href="/static/download.html">Download</a>
+                    <a class="portal-nav-link" href="/static/help.html">Help</a>
+                    <a class="portal-nav-link is-active" href="/static/about.html" aria-current="page">About me</a>
+                </nav>
+                <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Dark</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="portal-shell portal-shell-narrow about-shell">
+
+        <section class="section-card about-section about-section-framed">
+            <div class="about-accent-line" aria-hidden="true"></div>
+            <div class="about-section-head about-section-head-plain">
+                <h2>Statistics</h2>
+            </div>
+
+            <div class="stats-groups">
+                <article class="stats-group">
+                    <div class="stats-group-head">
+                        <h3>Mendelian Randomization</h3>
+                    </div>
+                    <div class="stats-cards stats-cards-4">
+                        <div class="stats-card">
+                            <strong>6553</strong>
+                            <p class="workspace-copy">6553 GWAS traits: 4084 UKB Neale traits and 2469 FinnGen R12 traits</p>
+                        </div>
+                        <div class="stats-card">
+                            <strong>2</strong>
+                            <p class="workspace-copy">2 data types: eQTL, bidirectional trait MR</p>
+                        </div>
+                        <div class="stats-card">
+                            <strong>3</strong>
+                            <p class="workspace-copy">3 data sources: FinnGen R12, GWAS Catalog, UKB Neale</p>
+                        </div>
+                        <div class="stats-card">
+                            <strong>6</strong>
+                            <p class="workspace-copy">6 organs</p>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="stats-group">
+                    <div class="stats-group-head">
+                        <h3>Neuroendocrine Neoplasms Single-Cell Atlas</h3>
+                    </div>
+                    <div class="stats-cards stats-cards-4">
+                        <div class="stats-card">
+                            <strong>282494</strong>
+                            <p class="workspace-copy">282494 cells</p>
+                        </div>
+                        <div class="stats-card">
+                            <strong>88</strong>
+                            <p class="workspace-copy">88 samples</p>
+                        </div>
+                        <div class="stats-card">
+                            <strong>10</strong>
+                            <p class="workspace-copy">10 datasets</p>
+                        </div>
+                        <div class="stats-card">
+                            <strong>4</strong>
+                            <p class="workspace-copy">4 organs</p>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <section class="section-card about-section about-section-framed">
+            <div class="about-accent-line" aria-hidden="true"></div>
+            <div class="about-section-head about-section-head-plain">
+                <h2>Contact Us</h2>
+            </div>
+            <div class="about-divider" aria-hidden="true"></div>
+            <div class="about-contact-grid">
+                <article class="about-contact-card">
+                    <h3>Dr Lei Tang</h3>
+                    <p class="workspace-copy">Email: 760311932@qq.com</p>
+                </article>
+                <article class="about-contact-card">
+                    <h3>Dr Chao Yu</h3>
+                    <p class="workspace-copy">Email: Chaoyu153@outlook.com</p>
+                </article>
+                <article class="about-contact-card">
+                    <h3>Dr Xiaotian Zhang</h3>
+                    <p class="workspace-copy">Email: zhangxiaotian@bjmu.edu.cn</p>
+                </article>
+                <article class="about-contact-card">
+                    <h3>Dr Xuedong Wei</h3>
+                    <p class="workspace-copy">Email: wxd0422@163.com</p>
+                </article>
+            </div>
+        </section>
+
+        <section class="section-card about-section about-section-framed about-news-panel">
+            <div class="about-accent-line" aria-hidden="true"></div>
+            <div class="about-section-head about-section-head-plain">
+                <h2>News and Update</h2>
+            </div>
+            <p class="workspace-copy">
+                No news is available at this stage.
+            </p>
+        </section>
+    </main>
+    <footer class="site-record-footer" aria-label="Site footer">
+        <span>NENIA</span>
+    </footer>
+    <script src="/static/js/theme.js?v=20260604h"></script>
+</body>
+</html>
