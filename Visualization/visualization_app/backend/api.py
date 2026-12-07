@@ -10,6 +10,7 @@ import mimetypes
 import os
 import re
 import fcntl
+import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -24,7 +25,7 @@ from urllib.request import ProxyHandler, Request, build_opener, urlopen
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request as FastAPIRequest
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from PIL import Image
@@ -73,7 +74,10 @@ VISUALIZATION_ROOT = Path(__file__).resolve().parents[2]
 MR_ROOT = Path(os.environ.get("SCMR_MR_ROOT", str(VISUALIZATION_ROOT.parent)))
 
 RESULTS_ROOT = Path(os.environ.get("SCMR_RESULTS_ROOT", str(MR_ROOT / "MR_analysis/results")))
-TRAIT_RESULTS_ROOT = Path(os.environ.get("SCMR_TRAIT_RESULTS_ROOT", str(MR_ROOT / "MR_analysis/results/双病")))
+DEFAULT_TRAIT_RESULTS_ROOT = MR_ROOT / "MR_analysis/results/双病"
+TRAIT_RESULTS_ROOT = Path(os.environ.get("SCMR_TRAIT_RESULTS_ROOT", str(DEFAULT_TRAIT_RESULTS_ROOT)))
+if not TRAIT_RESULTS_ROOT.exists() and DEFAULT_TRAIT_RESULTS_ROOT.exists():
+    TRAIT_RESULTS_ROOT = DEFAULT_TRAIT_RESULTS_ROOT
 DEFAULT_TRAIT_EXTRA_RESULTS_ROOTS = [str(MR_ROOT / "MR_analysis/results/finngen_ukb")]
 TRAIT_EXTRA_RESULTS_ROOTS = [
     Path(root)
@@ -83,26 +87,26 @@ TRAIT_EXTRA_RESULTS_ROOTS = [
 GENE_PLOT_CACHE_LIMIT = int(os.environ.get("SCMR_GENE_PLOT_CACHE_LIMIT", "192"))
 GENE_LITERATURE_CACHE_LIMIT = int(os.environ.get("SCMR_GENE_LITERATURE_CACHE_LIMIT", "128"))
 LITERATURE_TIMEOUT_SECONDS = float(os.environ.get("SCMR_LITERATURE_TIMEOUT_SECONDS", "8"))
-FINAL_H5AD_PATH = MR_ROOT / "MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad"
+PUBLIC_SINGLE_CELL_ROOT = MR_ROOT / "MR-scdata/four_organ_atlas/human/download_release_v1"
+FINAL_H5AD_PATH = PUBLIC_SINGLE_CELL_ROOT.with_name("download_counts_v1_76samples") / "NENIA_v1_final.h5ad"
 LEGACY_H5AD_PATHS = {
+    PUBLIC_SINGLE_CELL_ROOT.with_name("download_release_v2") / "NENIA_v2_final_206434_cells.h5ad",
+    PUBLIC_SINGLE_CELL_ROOT / "final.h5ad",
+    MR_ROOT / "MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad",
     MR_ROOT / "MR-scdata/four_organ_atlas/human/reanno/04reanno_r2_counts_only_v3.h5ad",
     MR_ROOT / "MR-scdata/four_organ_atlas/human/reanno2/data/04_seurat_intermediate.h5ad",
 }
 CONFIGURED_H5AD_PATH = Path(os.environ.get("SCMR_H5AD_PATH", str(FINAL_H5AD_PATH)))
 H5AD_PATH = FINAL_H5AD_PATH if CONFIGURED_H5AD_PATH in LEGACY_H5AD_PATHS else CONFIGURED_H5AD_PATH
+DOWNLOAD_SINGLE_CELL_ROOT = PUBLIC_SINGLE_CELL_ROOT.with_name("download_counts_v1_76samples")
 DOWNLOAD_RESOURCES = {
-    "single-cell-final-qs": Path(
-        MR_ROOT / "MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.qs"
-    ),
-    "single-cell-final-h5ad": Path(
-        MR_ROOT / "MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad"
-    ),
-    "single-cell-prefiltered-qs": Path(
-        MR_ROOT / "MR-scdata/four_organ_atlas/human/reanno2/data/04_seurat_intermediate.qs"
-    ),
-    "single-cell-prefiltered-h5ad": Path(
-        MR_ROOT / "MR-scdata/four_organ_atlas/human/reanno2/data/04_seurat_intermediate.h5ad"
-    ),
+    "single-cell-final-qs": DOWNLOAD_SINGLE_CELL_ROOT / "NENIA_v1_final.qs",
+    "single-cell-final-h5ad": DOWNLOAD_SINGLE_CELL_ROOT / "NENIA_v1_final.h5ad",
+    "single-cell-intermediate-qs": DOWNLOAD_SINGLE_CELL_ROOT / "NENIA_v1_input.qs",
+    "single-cell-intermediate-h5ad": DOWNLOAD_SINGLE_CELL_ROOT / "NENIA_v1_input.h5ad",
+    # Backward-compatible aliases for links published before the QC-level rename.
+    "single-cell-prefiltered-qs": DOWNLOAD_SINGLE_CELL_ROOT / "NENIA_v1_input.qs",
+    "single-cell-prefiltered-h5ad": DOWNLOAD_SINGLE_CELL_ROOT / "NENIA_v1_input.h5ad",
     "mr-eqtl-csv-bundle": Path(
         MR_ROOT / "MR_analysis/results/downloads/NEN-MRdb_v1_eqtl_mr_result_tables_csv.zip"
     ),
@@ -117,14 +121,16 @@ DOWNLOAD_RESOURCES = {
     ),
 }
 DOWNLOAD_FILENAMES = {
-    "single-cell-final-qs": "NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.qs",
-    "single-cell-final-h5ad": "NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.h5ad",
-    "single-cell-prefiltered-qs": "NEN-MRdb_v1_single_cell_atlas_pre_filtered_282494_cells.qs",
-    "single-cell-prefiltered-h5ad": "NEN-MRdb_v1_single_cell_atlas_pre_filtered_282494_cells.h5ad",
-    "mr-eqtl-csv-bundle": "NEN-MRdb_v1_eqtl_mr_result_tables_csv.zip",
-    "mr-eqtl-xlsx": "NEN-MRdb_v1_eqtl_mr_result_tables.xlsx",
-    "mr-trait-csv-bundle": "NEN-MRdb_v1_bidirectional_trait_mr_result_tables_csv.zip",
-    "mr-trait-xlsx": "NEN-MRdb_v1_bidirectional_trait_mr_result_tables.xlsx",
+    "single-cell-final-qs": "NENIA_v1_final.qs",
+    "single-cell-final-h5ad": "NENIA_v1_final.h5ad",
+    "single-cell-intermediate-qs": "NENIA_v1_input.qs",
+    "single-cell-intermediate-h5ad": "NENIA_v1_input.h5ad",
+    "single-cell-prefiltered-qs": "NENIA_v1_input.qs",
+    "single-cell-prefiltered-h5ad": "NENIA_v1_input.h5ad",
+    "mr-eqtl-csv-bundle": "NENIA_v1_eqtl_mr_result_tables_csv.zip",
+    "mr-eqtl-xlsx": "NENIA_v1_eqtl_mr_result_tables.xlsx",
+    "mr-trait-csv-bundle": "NENIA_v1_bidirectional_trait_mr_result_tables_csv.zip",
+    "mr-trait-xlsx": "NENIA_v1_bidirectional_trait_mr_result_tables.xlsx",
 }
 _gene_plot_cache: OrderedDict[tuple, bytes] = OrderedDict()
 _gene_plot_cache_lock = Lock()
@@ -133,12 +139,31 @@ _gene_literature_cache_lock = Lock()
 _job_store_instance: JobStore | None = None
 _job_store_lock = Lock()
 LLM_CONTEXT_CHAR_LIMIT = int(os.environ.get("SCMR_LLM_CONTEXT_CHAR_LIMIT", "0"))
-LLM_TIMEOUT_SECONDS = float(os.environ.get("SCMR_LLM_TIMEOUT_SECONDS", "240"))
+LLM_TIMEOUT_SECONDS = float(os.environ.get("SCMR_LLM_TIMEOUT_SECONDS", "0")) or None
 LLM_MAX_HISTORY_MESSAGES = int(os.environ.get("SCMR_LLM_MAX_HISTORY_MESSAGES", "8"))
-LLM_DAILY_IP_LIMIT = int(os.environ.get("SCMR_LLM_DAILY_IP_LIMIT", "3"))
+try:
+    LLM_DAILY_IP_LIMIT = int((Path.home() / ".config/nen-model/daily-limit").read_text().strip())
+except FileNotFoundError:
+    LLM_DAILY_IP_LIMIT = int(os.environ.get("SCMR_LLM_DAILY_IP_LIMIT", "5"))
+LLM_MAX_TOKENS = int(os.environ.get("SCMR_LLM_MAX_TOKENS", "0"))
+INTERPRETATION_PROMPT = Path(__file__).with_name("interpretation-prompt.txt").read_text(encoding="utf-8").strip()
+LLM_REASONING_EFFORT = os.environ.get("SCMR_LLM_REASONING_EFFORT", "")
+LLM_MAX_RETRIES = int(os.environ.get("SCMR_LLM_MAX_RETRIES", "3"))
+LLM_RETRYABLE_HTTP_STATUS_CODES = frozenset({408, 429, 500, 502, 504, 524})
+LLM_COMPACT_RETRY_STATUS_CODES = frozenset({408, 504, 524})
+LLM_RETRY_CONTEXT_CHAR_LIMITS = (
+    int(os.environ.get("SCMR_LLM_RETRY_CONTEXT_CHAR_LIMIT", "24000")),
+    int(os.environ.get("SCMR_LLM_FINAL_RETRY_CONTEXT_CHAR_LIMIT", "12000")),
+)
 LLM_PROXY_URL = os.environ.get("SCMR_LLM_PROXY_URL", "")
 LLM_QUOTA_PATH = Path(os.environ.get("SCMR_LLM_QUOTA_PATH", "/tmp/scmr_visualization_ai_quota.json"))
 LLM_QUOTA_LOCK_PATH = Path(os.environ.get("SCMR_LLM_QUOTA_LOCK_PATH", str(LLM_QUOTA_PATH) + ".lock"))
+LLM_QUOTA_EXEMPTIONS_PATH = Path(
+    os.environ.get(
+        "SCMR_LLM_QUOTA_EXEMPTIONS_PATH",
+        str(LLM_QUOTA_PATH.with_name("ai_quota_exemptions.json")),
+    )
+)
 
 
 class MRQueryRequest(BaseModel):
@@ -215,7 +240,7 @@ async def disable_client_cache(request, call_next):
     response = await call_next(request)
     path = request.url.path
     if (
-        path in {"/", "/eqtl", "/eqtl/", "/browse", "/browse/", "/help", "/help/", "/about", "/about/", "/trait-mr", "/trait-mr/"}
+        path in {"/", "/eqtl", "/eqtl/", "/browse", "/browse/", "/download", "/download/", "/help", "/help/", "/about", "/about/", "/trait-mr", "/trait-mr/"}
         or path.startswith("/static/")
         or path.startswith("/api/mr/")
         or path.startswith("/api/browse/")
@@ -230,6 +255,25 @@ async def disable_client_cache(request, call_next):
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 static_path = APP_ROOT / "static"
+LEGACY_PAGE_REDIRECTS = {
+    "/static/index.html": "/",
+    "/static/eqtl.html": "/eqtl",
+    "/static/browse.html": "/browse",
+    "/static/trait-mr.html": "/trait-mr",
+    "/static/download.html": "/download",
+    "/static/help.html": "/help",
+    "/static/about.html": "/about",
+}
+
+
+@app.api_route("/static/{page_name}.html", methods=["GET", "HEAD"], include_in_schema=False)
+def redirect_legacy_page(request: FastAPIRequest, page_name: str):
+    canonical_path = LEGACY_PAGE_REDIRECTS.get(request.url.path)
+    if canonical_path is None:
+        raise HTTPException(status_code=404, detail="Frontend page not found")
+    return RedirectResponse(url=canonical_path, status_code=308)
+
+
 if static_path.exists():
     app.mount("/static", StaticFiles(directory=str(static_path)), name="static")
 
@@ -322,8 +366,8 @@ def _build_mr_ai_markdown(
         query=query,
         gene=gene.strip(),
         gene_rows=gene_rows,
-        expression_summary=_gene_expression_summary(gene),
-        source_url="/static/eqtl.html",
+        expression_summary=_gene_expression_summary(gene, organ=organ, status=status, celltype=celltype),
+        source_url="/eqtl",
     )
     return render_template(_ai_template_path("eqtl_single_cell_ai_report_template.md"), values)
 
@@ -363,8 +407,8 @@ def _build_browse_ai_markdown(
     values = build_gene_browse_values(
         request=request,
         query=query,
-        expression_summary=_gene_expression_summary(gene),
-        source_url="/static/browse.html",
+        expression_summary=_gene_expression_summary(gene, organ=organ, status=status, celltype=celltype),
+        source_url="/browse",
     )
     return render_template(_ai_template_path("gene_browse_ai_report_template.md"), values)
 
@@ -392,7 +436,7 @@ def _build_trait_mr_ai_markdown(
         method_list,
         iv_strength=iv_strength,
     )
-    values = build_trait_mr_values(request=request, query=query, source_url="/static/trait-mr.html")
+    values = build_trait_mr_values(request=request, query=query, source_url="/trait-mr")
     markdown = render_template(_ai_template_path("bidirectional_mr_ai_report_template.md"), values)
     return markdown, str(values.get("trait_scope_name") or dataset_id)
 
@@ -441,13 +485,191 @@ def _truncate_context(markdown: str) -> str:
     return markdown[:LLM_CONTEXT_CHAR_LIMIT] + "\n\n[Context truncated for the AI chat panel.]"
 
 
-def _llm_config() -> tuple[str, str, str]:
-    base_url = os.environ.get("SCMR_LLM_BASE_URL", os.environ.get("OPENAI_BASE_URL", "")).rstrip("/")
-    api_key = os.environ.get("SCMR_LLM_API_KEY", os.environ.get("OPENAI_API_KEY", ""))
-    model = os.environ.get("SCMR_LLM_MODEL", "")
-    if not base_url or not api_key or not model:
-        raise HTTPException(status_code=503, detail="AI service is not configured yet.")
-    return base_url, api_key, model
+def _trim_tsv_fences(markdown: str, max_data_rows: int) -> str:
+    def trim(match: re.Match[str]) -> str:
+        lines = match.group(1).strip().splitlines()
+        if len(lines) <= max_data_rows + 1:
+            return match.group(0)
+        omitted = len(lines) - max_data_rows - 1
+        kept = lines[: max_data_rows + 1]
+        kept.append(f"[{omitted} lower-ranked rows omitted after adaptive timeout compaction]")
+        return "```tsv\n" + "\n".join(kept) + "\n```"
+
+    return re.sub(r"```tsv\s*\n(.*?)\n```", trim, markdown, flags=re.DOTALL)
+
+
+def _reduce_tsv_columns(markdown: str) -> str:
+    priority_columns = {
+        "gene",
+        "exposure",
+        "outcome",
+        "direction",
+        "method",
+        "nsnp",
+        "beta",
+        "pval",
+        "p_value",
+        "fdr",
+        "or",
+        "odds_ratio",
+        "or_lci95",
+        "or_uci95",
+        "heterogeneity_pval",
+        "pleiotropy_pval",
+        "mrpresso_pval",
+        "nen_cancer_type",
+        "discussion_focus_group",
+        "direction_call",
+        "clinical_feature_readable_label",
+    }
+
+    def reduce(match: re.Match[str]) -> str:
+        lines = match.group(1).strip().splitlines()
+        if not lines:
+            return match.group(0)
+        headers = lines[0].split("\t")
+        indices = [index for index, header in enumerate(headers) if header.strip().lower() in priority_columns]
+        if not indices or len(indices) == len(headers):
+            return match.group(0)
+        reduced = ["\t".join(headers[index] for index in indices)]
+        for line in lines[1:]:
+            if line.startswith("[") and "omitted after adaptive" in line:
+                reduced.append(line)
+                continue
+            fields = line.split("\t")
+            reduced.append("\t".join(fields[index] if index < len(fields) else "" for index in indices))
+        return "```tsv\n" + "\n".join(reduced) + "\n```"
+
+    return re.sub(r"```tsv\s*\n(.*?)\n```", reduce, markdown, flags=re.DOTALL)
+
+
+def _clip_context_section(section: str, max_chars: int) -> str:
+    if max_chars <= 0 or len(section) <= max_chars:
+        return section.strip()
+    marker = "\n\n[Lower-priority details omitted after upstream timeout.]\n\n"
+    available = max(max_chars - len(marker), 200)
+    head_chars = int(available * 0.8)
+    tail_chars = available - head_chars
+    clipped = section[:head_chars].rstrip() + marker + section[-tail_chars:].lstrip()
+    # A clipped prose section can otherwise retain only one side of a fenced
+    # block. Removing fence markers keeps the retained evidence readable and
+    # guarantees structurally balanced Markdown.
+    return re.sub(r"```(?:text|tsv)?\s*", "", clipped).strip()
+
+
+def _compact_result_table_section(
+    section: str,
+    max_data_rows: int,
+    max_chars: int,
+    *,
+    reduce_columns: bool,
+) -> str:
+    subsections = re.split(r"(?m)(?=^###\s+)", section)
+    if len(subsections) > 2:
+        # Bidirectional MR repeats the same selected records across direction-
+        # specific and "full compact" tables. The first subsection is the
+        # canonical discussion-focus table and already contains both directions.
+        section = subsections[0] + subsections[1]
+    if reduce_columns:
+        section = _reduce_tsv_columns(section)
+    for row_limit in range(max_data_rows, -1, -1):
+        candidate = _trim_tsv_fences(section, row_limit).strip()
+        if len(candidate) <= max_chars:
+            return candidate
+    return _trim_tsv_fences(section, 0).strip()
+
+
+def _compact_context_for_retry(markdown: str, compaction_level: int) -> str:
+    if compaction_level <= 0:
+        return markdown
+    level = min(compaction_level, len(LLM_RETRY_CONTEXT_CHAR_LIMITS))
+    target_chars = max(2000, LLM_RETRY_CONTEXT_CHAR_LIMITS[level - 1])
+    max_table_rows = 10
+
+    cleaned = re.sub(r"\A\s*<!--.*?-->\s*", "", markdown, count=1, flags=re.DOTALL)
+    cleaned = re.sub(r"\A\s*---\s*\n.*?\n---\s*", "", cleaned, count=1, flags=re.DOTALL)
+    matches = list(re.finditer(r"(?m)^##\s+(.+?)\s*$", cleaned))
+    if not matches:
+        return _clip_context_section(cleaned, target_chars)
+
+    sections: list[tuple[str, str]] = []
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(cleaned)
+        sections.append((match.group(1).strip().lower(), cleaned[match.start():end].strip()))
+
+    budgets = (
+        {
+            "evidence bounds": 2400,
+            "metadata": 2400,
+            "query conditions": 2800,
+            "complete result report": 7000,
+            "result table": 8000,
+            "result interpretation": 2500,
+            "biological meaning": 1200,
+        }
+        if level == 1
+        else {
+            "evidence bounds": 2000,
+            "metadata": 1000,
+            "query conditions": 1400,
+            "complete result report": 3400,
+            "result table": 5000,
+            "result interpretation": 1300,
+            "biological meaning": 800,
+        }
+    )
+    selected: list[str] = []
+    for label, budget in budgets.items():
+        section = next((body for title, body in sections if label in title), "")
+        if not section:
+            continue
+        if label == "result table":
+            selected.append(
+                _compact_result_table_section(
+                    section,
+                    max_table_rows,
+                    budget,
+                    reduce_columns=level >= 2,
+                )
+            )
+        else:
+            selected.append(_clip_context_section(section, budget))
+
+    if not selected:
+        return _clip_context_section(_trim_tsv_fences(cleaned, max_table_rows), target_chars)
+
+    compacted = (
+        "# NENIA adaptive retry context\n\n"
+        f"This is compaction level {level} after an upstream timeout. "
+        "It preserves evidence bounds, query scope, strongest numeric evidence, sensitivity measures, expression localization, "
+        "limitations, and interpretation cautions. Lower-ranked or duplicated details may be omitted; do not infer "
+        "that omitted records were absent from the original query.\n\n"
+        + "\n\n---\n\n".join(selected)
+    )
+    return _clip_context_section(compacted, target_chars)
+
+
+def _history_for_retry(history: Sequence[dict[str, str]], compaction_level: int) -> list[dict[str, str]]:
+    if compaction_level <= 0:
+        return list(history)
+    keep_messages = 4 if compaction_level == 1 else 2
+    content_limit = 2000 if compaction_level == 1 else 1200
+    compacted: list[dict[str, str]] = []
+    for message in history[-keep_messages:]:
+        content = message["content"]
+        if len(content) > content_limit:
+            content = _clip_context_section(content, content_limit)
+        compacted.append({"role": message["role"], "content": content})
+    return compacted
+
+
+def _chat_settings():
+    from .model_selector import website_config
+
+    try:
+        return (*website_config(), "high", None, 0)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Website AI chat is awaiting its OpenAI credential.") from exc
 
 
 def _client_ip(request: FastAPIRequest) -> str:
@@ -459,10 +681,24 @@ def _client_ip(request: FastAPIRequest) -> str:
     return "unknown"
 
 
+def _is_ai_chat_quota_exempt(request: FastAPIRequest, today: str) -> bool:
+    try:
+        exemptions = json.loads(LLM_QUOTA_EXEMPTIONS_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return False
+    except (json.JSONDecodeError, OSError, TypeError) as exc:
+        logger.warning("Failed to read AI quota exemptions: %s", exc)
+        return False
+    exempt_ips = exemptions.get(today, []) if isinstance(exemptions, dict) else []
+    return _client_ip(request) in {str(ip).strip() for ip in exempt_ips}
+
+
 def _consume_ai_chat_quota(request: FastAPIRequest) -> int:
     if LLM_DAILY_IP_LIMIT <= 0:
         return -1
     today = datetime.now(timezone.utc).date().isoformat()
+    if _is_ai_chat_quota_exempt(request, today):
+        return -1
     ip = _client_ip(request)
     key = f"{today}|{ip}"
     LLM_QUOTA_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -478,7 +714,7 @@ def _consume_ai_chat_quota(request: FastAPIRequest) -> int:
         if used >= LLM_DAILY_IP_LIMIT:
             raise HTTPException(
                 status_code=429,
-                detail="Daily AI limit reached. Please use Export AI report with an advanced model.",
+                detail="Daily limit reached. Your quota resets at 00:00 UTC. You can still download the report using Export AI report (.md).",
             )
         used += 1
         usage[key] = used
@@ -492,6 +728,8 @@ def _refund_ai_chat_quota(request: FastAPIRequest) -> None:
     if LLM_DAILY_IP_LIMIT <= 0:
         return
     today = datetime.now(timezone.utc).date().isoformat()
+    if _is_ai_chat_quota_exempt(request, today):
+        return
     ip = _client_ip(request)
     key = f"{today}|{ip}"
     try:
@@ -510,6 +748,16 @@ def _refund_ai_chat_quota(request: FastAPIRequest) -> None:
             temp_path.replace(LLM_QUOTA_PATH)
     except Exception as exc:
         logger.warning("Failed to refund AI chat quota: %s", exc)
+
+
+def _validate_follow_up_messages(messages: Sequence[AIChatMessage]) -> None:
+    if not messages:
+        return
+    sanitized = _sanitize_chat_messages(messages)
+    if not sanitized or sanitized[-1]["role"] != "user":
+        raise HTTPException(status_code=422, detail="A follow-up question must end with a user message.")
+    if not any(message["role"] == "assistant" for message in sanitized[:-1]):
+        raise HTTPException(status_code=422, detail="The first request for a result must be the fixed interpretation.")
 
 
 def _sanitize_chat_messages(messages: Sequence[AIChatMessage]) -> list[dict[str, str]]:
@@ -536,36 +784,9 @@ def _extract_chat_completion_content(response_payload: dict) -> str:
 
 
 def _call_chat_completion(context_markdown: str, messages: Sequence[AIChatMessage]) -> dict:
-    base_url, api_key, model = _llm_config()
-    context = _truncate_context(context_markdown)
-    system_prompt = (
-        "You are an English biomedical result-interpretation assistant for NENIA. "
-        "Use only the supplied Export AI report context. Provide a brief overview, avoid overclaiming "
-        "Mendelian randomization evidence as clinical proof, and say when evidence is insufficient. "
-        "For more detailed interpretation, remind users to export the standardized output with Export AI report "
-        "and use it with an advanced model."
-    )
-    chat_messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    base_url, api_key, model, effort, timeout, max_tokens = _chat_settings()
+    full_context = _truncate_context(context_markdown)
     history = _sanitize_chat_messages(messages)
-    if history:
-        chat_messages.append(
-            {
-                "role": "user",
-                "content": "Use this Export AI report as the fixed context for the following conversation:\n\n" + context,
-            }
-        )
-        chat_messages.extend(history)
-    else:
-        chat_messages.append({"role": "user", "content": context})
-
-    payload = json.dumps(
-        {
-            "model": model,
-            "messages": chat_messages,
-            "temperature": 0.2,
-            "max_tokens": 900,
-        }
-    ).encode("utf-8")
     opener = (
         build_opener(ProxyHandler({"http": LLM_PROXY_URL, "https": LLM_PROXY_URL}))
         if LLM_PROXY_URL
@@ -573,7 +794,43 @@ def _call_chat_completion(context_markdown: str, messages: Sequence[AIChatMessag
     )
     open_request = opener.open if opener else urlopen
     last_empty_response: HTTPException | None = None
-    for attempt in range(2):
+    max_attempts = max(1, LLM_MAX_RETRIES)
+    compaction_level = 0
+    for attempt in range(max_attempts):
+        attempt_number = attempt + 1
+        last_attempt = attempt_number >= max_attempts
+        context = _compact_context_for_retry(full_context, compaction_level)
+        attempt_history = _history_for_retry(history, compaction_level)
+        chat_messages: list[dict[str, str]] = [{"role": "system", "content": INTERPRETATION_PROMPT}]
+        if attempt_history:
+            chat_messages.append(
+                {
+                    "role": "user",
+                    "content": "Use this Export AI report as the fixed context for the following conversation:\n\n" + context,
+                }
+            )
+            chat_messages.extend(attempt_history)
+        else:
+            chat_messages.append({"role": "user", "content": context})
+        payload = json.dumps(
+            {
+                "model": model,
+                "messages": chat_messages,
+                **({"reasoning_effort": effort} if effort else {"temperature": 0.2}),
+                **({"max_tokens": max_tokens} if max_tokens > 0 else {}),
+            }
+        ).encode("utf-8")
+        started_at = time.monotonic()
+        logger.info(
+            "AI chat provider request started: model=%s context_chars=%s payload_bytes=%s proxy=%s attempt=%s/%s context_mode=%s",
+            model,
+            len(context),
+            len(payload),
+            "enabled" if LLM_PROXY_URL else "disabled",
+            attempt_number,
+            max_attempts,
+            "full" if compaction_level == 0 else f"compact-{compaction_level}",
+        )
         request = Request(
             f"{base_url}/chat/completions",
             data=payload,
@@ -586,15 +843,17 @@ def _call_chat_completion(context_markdown: str, messages: Sequence[AIChatMessag
             method="POST",
         )
         try:
-            with open_request(request, timeout=LLM_TIMEOUT_SECONDS) as response:
+            with open_request(request, timeout=timeout) as response:
                 response_payload = json.loads(response.read().decode("utf-8"))
+            logger.info("AI chat provider request completed in %.2fs", time.monotonic() - started_at)
             try:
                 content = _extract_chat_completion_content(response_payload)
                 return {"message": content, "model": model}
             except HTTPException as exc:
                 last_empty_response = exc
-                logger.warning("AI chat provider returned empty content on attempt %s", attempt + 1)
-                if attempt == 0:
+                logger.warning("AI chat provider returned empty content on attempt %s/%s", attempt_number, max_attempts)
+                if not last_attempt:
+                    time.sleep(min(1.5 * attempt_number, 5.0))
                     continue
                 raise
         except HTTPError as exc:
@@ -614,9 +873,28 @@ def _call_chat_completion(context_markdown: str, messages: Sequence[AIChatMessag
                 raise HTTPException(status_code=502, detail=f"AI provider could not run the configured model ({provider_code}). Please check SCMR_LLM_MODEL or the provider pricing configuration.")
             if exc.code == 413:
                 raise HTTPException(status_code=502, detail="AI report context is too large for the AI model. Please narrow the query or use Export AI report with an advanced model.")
+            if exc.code in LLM_RETRYABLE_HTTP_STATUS_CODES and not last_attempt:
+                if exc.code in LLM_COMPACT_RETRY_STATUS_CODES:
+                    compaction_level = min(compaction_level + 1, len(LLM_RETRY_CONTEXT_CHAR_LIMITS))
+                time.sleep(min(1.5 * attempt_number, 5.0))
+                continue
             raise HTTPException(status_code=502, detail="AI service request failed. Please try again later.")
         except Exception as exc:
-            logger.warning("AI chat provider request failed: %s", exc)
+            if isinstance(exc, HTTPException):
+                raise
+            logger.warning(
+                "AI chat provider request failed on attempt %s/%s after %.2fs: %s",
+                attempt_number,
+                max_attempts,
+                time.monotonic() - started_at,
+                exc,
+            )
+            if not last_attempt:
+                error_text = str(exc).lower()
+                if "timed out" in error_text or "timeout" in error_text:
+                    compaction_level = min(compaction_level + 1, len(LLM_RETRY_CONTEXT_CHAR_LIMITS))
+                time.sleep(min(1.5 * attempt_number, 5.0))
+                continue
             if "timed out" in str(exc).lower():
                 raise HTTPException(status_code=502, detail="AI provider timed out while generating the response. Please try again.")
             raise HTTPException(status_code=502, detail="AI service request failed. Please try again later.")
@@ -625,24 +903,30 @@ def _call_chat_completion(context_markdown: str, messages: Sequence[AIChatMessag
     raise HTTPException(status_code=502, detail="AI service returned an unexpected response.")
 
 
-def _gene_expression_summary(gene: str) -> dict:
+def _gene_expression_summary(
+    gene: str,
+    organ: Optional[Sequence[str]] = None,
+    status: Optional[str] = None,
+    celltype: Optional[Sequence[str]] = None,
+) -> dict:
     atlas = _atlas()
     if atlas.lookup_gene(gene) is None:
-        return {"organ_tsv": "Gene is not available in the single-cell atlas.", "celltype_tsv": "Gene is not available in the single-cell atlas."}
+        return {
+            "organ_tsv": "Gene is not available in the single-cell atlas.",
+            "celltype_tsv": "Gene is not available in the single-cell atlas.",
+            "organ_celltype_tsv": "Gene is not available in the single-cell atlas.",
+            "expression_scope_note": "No expression summary is available for this gene.",
+        }
 
     obs = atlas.get_obs_frame()
-    expression = atlas.get_gene_expression(gene)
-    celltype_column = resolve_celltype_source_column(obs.columns)
-    celltype_series = normalize_celltype_series(_obs_string_series(obs, celltype_column))
+    plot_frame = _build_gene_plot_frame(atlas, gene)
     sample_column = next((column for column in ["sample_id", "patient_id", "orig.ident", "dataset"] if column in obs.columns), None)
-    frame = pd.DataFrame(
-        {
-            "organ": obs["organ"].fillna("Unknown").astype(str) if "organ" in obs.columns else "Unknown",
-            "celltype": celltype_series,
-            "sample_id": _obs_string_series(obs, sample_column) if sample_column else pd.Series(["Unknown"] * len(obs), index=obs.index),
-            "expression": expression,
-        }
-    )
+    frame = plot_frame.loc[:, ["organ", "status", "celltype", "expression"]].copy()
+    if sample_column and len(obs) == len(frame):
+        frame["sample_id"] = _obs_string_series(obs, sample_column).to_numpy()
+    else:
+        frame["sample_id"] = "Unknown"
+    frame = frame.loc[_build_mask(frame, organ or [], status or None, celltype or [])].copy()
 
     def summarize(keys: list[str]) -> pd.DataFrame:
         grouped = frame.groupby(keys, dropna=False)
@@ -660,23 +944,36 @@ def _gene_expression_summary(gene: str) -> dict:
         numeric_cols = ["avg_expr", "pct_expr", "scaled_avg_expr"]
         for column in numeric_cols:
             summary[column] = summary[column].astype(float).round(4)
-        summary = summary.sort_values(["scaled_avg_expr", "avg_expr"], ascending=[False, False], kind="mergesort")
+        summary = summary.sort_values(["avg_expr", "scaled_avg_expr"], ascending=[False, False], kind="mergesort")
         return summary
 
     organ_summary = summarize(["organ"])
     celltype_summary = summarize(["celltype"])
-    if not celltype_summary.empty:
+    organ_celltype_summary = summarize(["organ", "celltype"])
+    if not celltype_summary.empty and not frame.empty:
         dominant_organs = (
             frame.groupby("celltype")["organ"]
             .agg(lambda values: values.value_counts().index[0] if len(values) else "Unknown")
             .to_dict()
         )
-        celltype_summary.insert(1, "organ", celltype_summary["celltype"].map(dominant_organs).fillna("Unknown"))
+        celltype_summary.insert(1, "dominant_organ", celltype_summary["celltype"].map(dominant_organs).fillna("Unknown"))
+    top_pair = organ_celltype_summary.iloc[0].to_dict() if not organ_celltype_summary.empty else {}
+    pair_organ = str(top_pair.get("organ") or "Not available")
+    pair_celltype = str(top_pair.get("celltype") or "Not available")
+    scope_note = (
+        "Expression statistics use the current organ, cell-type, and tissue-status filters. "
+        "The organ table pools cell types. The cell-type table pools organs, and dominant_organ is only the organ contributing the most cells of that cell type. "
+        "n_samples counts samples that contain the organ or cell type, not samples in which the gene is detected. "
+        f"The highest average expression in the organ-by-cell-type table is {pair_organ} / {pair_celltype}."
+    )
     return {
         "top_organ": organ_summary.iloc[0].to_dict() if not organ_summary.empty else {},
         "top_celltype": celltype_summary.iloc[0].to_dict() if not celltype_summary.empty else {},
+        "top_organ_celltype": top_pair,
+        "expression_scope_note": scope_note,
         "organ_tsv": organ_summary.to_csv(sep="\t", index=False).strip() if not organ_summary.empty else "No organ expression summary is available.",
         "celltype_tsv": celltype_summary.to_csv(sep="\t", index=False).strip() if not celltype_summary.empty else "No celltype expression summary is available.",
+        "organ_celltype_tsv": organ_celltype_summary.to_csv(sep="\t", index=False).strip() if not organ_celltype_summary.empty else "No organ-by-cell-type expression summary is available.",
     }
 
 
@@ -866,6 +1163,10 @@ def _plot_job_cache_key(route: str, args: dict[str, Any]) -> str:
         if value not in (None, "", [])
     }
     payload = {"route": route, "args": stable_args}
+    if route == "gene_plot":
+        payload["atlas_release"] = "NENIA_v1_final_20261203"
+        if stable_args.get("plot_name") == "status_compare":
+            payload["status_summary"] = "mean"
     return json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
 
 
@@ -901,6 +1202,11 @@ def _response_asset_result(response: Response, payload: dict[str, Any]) -> JobAs
 
 def _serve_static_page(filename: str):
     page_path = static_path / filename
+    if filename in {"eqtl.html", "browse.html", "trait-mr.html"} and page_path.exists():
+        notice = ("A daily limit applies per IP address. Resets at 00:00 UTC."
+                  if LLM_DAILY_IP_LIMIT > 0 else "")
+        html = page_path.read_text(encoding="utf-8").replace("<!-- AI_DAILY_QUOTA -->", notice)
+        return Response(content=html, media_type="text/html", headers={"Cache-Control": "no-cache"})
     if page_path.exists():
         return FileResponse(page_path)
     raise HTTPException(status_code=404, detail=f"Frontend page not found: {filename}")
@@ -992,6 +1298,14 @@ def serve_browse_workspace():
 @app.get("/about/")
 def serve_about_page():
     return _serve_static_page("about.html")
+
+
+@app.head("/download")
+@app.head("/download/")
+@app.get("/download")
+@app.get("/download/")
+def serve_download_page():
+    return _serve_static_page("download.html")
 
 
 @app.head("/help")
@@ -1091,6 +1405,14 @@ def get_query_job(job_id: str):
     return _query_job_payload(job_id)
 
 
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return MRCatalog._sanitize_value(value)
+
+
 @app.get("/api/query-jobs/{job_id}/result")
 def get_query_job_result(job_id: str):
     try:
@@ -1100,7 +1422,7 @@ def get_query_job_result(job_id: str):
     except JobResultNotReady as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return JSONResponse(
-        payload,
+        _json_safe(payload),
         headers={"Cache-Control": "private, max-age=86400, immutable"},
     )
 
@@ -1566,8 +1888,9 @@ def export_trait_mr_ai_markdown(
 
 @app.post("/api/ai-chat")
 def ai_chat(payload: AIChatRequest, request: FastAPIRequest):
+    _validate_follow_up_messages(payload.messages)
+    _chat_settings()
     context_markdown = _build_ai_chat_context(payload.module, payload.params)
-    _llm_config()
     remaining = _consume_ai_chat_quota(request)
     try:
         result = _call_chat_completion(context_markdown, payload.messages)

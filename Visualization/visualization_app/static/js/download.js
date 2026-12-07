@@ -3,13 +3,13 @@
   if (!card) return;
 
   const organs = [
-    { key: 'lung', label: 'Lung', cells: 75344, samples: 35, color: 'var(--atlas-lung)' },
-    { key: 'pancreas', label: 'Pancreas', cells: 46739, samples: 26, color: 'var(--atlas-pancreas)' },
-    { key: 'small_intestine', label: 'Small intestine', cells: 32869, samples: 22, color: 'var(--atlas-small-intestine)' },
-    { key: 'stomach', label: 'Stomach', cells: 16478, samples: 5, color: 'var(--atlas-stomach)' },
+    { key: 'lung', label: 'Lung', cells: 37335, samples: 15, color: 'var(--atlas-lung)' },
+    { key: 'pancreas', label: 'Pancreas', cells: 78650, samples: 24, color: 'var(--atlas-pancreas)' },
+    { key: 'small_intestine', label: 'Small intestine', cells: 66145, samples: 30, color: 'var(--atlas-small-intestine)' },
+    { key: 'stomach', label: 'Stomach', cells: 24304, samples: 7, color: 'var(--atlas-stomach)' },
   ];
-  const totals = { cells: 171430, samples: 88 };
-  const totalText = { cells: '171,430', samples: '88' };
+  const totals = { cells: 206434, samples: 76 };
+  const totalText = { cells: '206,434', samples: '76' };
   const totalLabel = { cells: 'cells · final atlas', samples: 'samples · final atlas' };
 
   const organList = card.querySelector('[data-atlas-organ-list]');
@@ -81,13 +81,13 @@
       'single-cell-final-qs': {
         title: 'Download final QS?',
         href: '/api/downloads/single-cell-final-qs',
-        filename: 'NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.qs',
+        filename: 'NENIA_v1_final.qs',
         action: 'Confirm QS download',
       },
       'single-cell-final-h5ad': {
         title: 'Download final H5AD?',
         href: '/api/downloads/single-cell-final-h5ad',
-        filename: 'NEN-MRdb_v1_single_cell_atlas_final_filtered_171430_cells.h5ad',
+        filename: 'NENIA_v1_final.h5ad',
         action: 'Confirm H5AD download',
       },
     };

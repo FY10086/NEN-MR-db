@@ -1,6 +1,8 @@
 # NENIA Project Composition, Current Progress, and Figure 1A Workflow Drawing Notes
 
 Updated: 2026-06-29
+
+Atlas note (2026-12-07): the website and download catalog now use the 76-sample atlas, 206,434 final cells from 281,989 input cells, across 8 datasets and 4 organs. Sections below that still cite 171,430 cells or 88 samples describe the earlier atlas.
 Project server path: `/data/NEN-MR`
 Website project path: `<repo-root>`
 Current online service: `http://127.0.0.1:18080/` (access from inside the server)

@@ -191,36 +191,37 @@ img {
     z-index: 1;
     display: flex;
     flex-wrap: wrap;
-    gap: 18px 30px;
     align-items: center;
     justify-content: center;
-    margin-top: 28px;
-    padding: 14px 20px;
-    color: #6f9ee9;
-    font-size: 1rem;
-    line-height: 1.2;
-    background: #1e348d;
+    gap: 0 1rem;
+    margin-top: 1rem;
+    padding: 3px 12px;
+    border-top: 1px solid var(--line);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.4;
 }
 
 .site-record-link {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    min-height: 24px;
+    gap: 4px;
     color: inherit;
     text-decoration: none;
+    white-space: nowrap;
 }
 
 .site-record-icon {
     flex: 0 0 auto;
-    width: 24px;
-    height: 24px;
-    border: 0;
-    border-radius: 0;
-    background: none;
+    width: 14px;
+    height: 14px;
+    object-fit: contain;
 }
 
-.site-record-link:hover {
-    color: #a9c8ff;
+.site-record-link:hover,
+.site-record-link:focus-visible {
+    color: var(--text);
     text-decoration: underline;
     text-underline-offset: 3px;
 }
@@ -775,6 +776,22 @@ option {
     line-height: 1.35;
 }
 
+.portal-hero-full-name {
+    margin-top: -8px;
+    max-width: 44ch;
+    color: var(--text-strong);
+    font-size: clamp(1.15rem, 1.65vw, 1.7rem);
+    font-weight: 600;
+    line-height: 1.22;
+}
+
+.portal-hero-description {
+    margin-top: -10px;
+    max-width: 66ch;
+    font-size: clamp(0.98rem, 1.2vw, 1.18rem);
+    line-height: 1.52;
+}
+
 .portal-hero-figure {
     width: min(100%, 660px);
     height: auto;
@@ -1108,6 +1125,45 @@ option {
 
 .about-section-head h2 {
     font-size: clamp(1.7rem, 2.3vw, 2.35rem);
+}
+
+.about-release {
+    gap: 16px;
+    padding-bottom: 28px;
+}
+
+.about-release-layout {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 22px 36px;
+}
+
+.about-release-identity {
+    display: grid;
+    gap: 6px;
+    min-width: 8.5rem;
+    padding-right: 32px;
+    border-right: 1px solid rgba(164, 205, 190, 0.22);
+}
+
+.about-release-identity h2 {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: clamp(2.6rem, 4vw, 3.5rem);
+    font-weight: 600;
+    line-height: 0.92;
+    letter-spacing: -0.045em;
+    color: #f8fffc;
+}
+
+.about-release .workspace-copy {
+    max-width: 62ch;
+}
+
+.about-release-link {
+    justify-self: end;
+    white-space: nowrap;
 }
 
 .about-panel-head h3,
@@ -2339,6 +2395,29 @@ body.trait-mr-page .trait-dataset-secondary span {
     transform: none;
 }
 
+.ai-chat-disclaimer {
+    min-width: 0;
+    margin: 0;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--line);
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    line-height: 1.45;
+    text-align: center;
+}
+
+.ai-chat-disclaimer p {
+    margin: 0;
+    text-align: center;
+    white-space: nowrap;
+    font-size: 0.75rem;
+}
+
+.ai-chat-disclaimer strong {
+    color: var(--text);
+    font-weight: 700;
+}
+
 html[data-theme="light"] .ai-chat-messages {
     background:
         radial-gradient(circle at 18% 0%, rgba(110, 145, 129, 0.10), transparent 28%),
@@ -2661,6 +2740,10 @@ tbody tr:hover {
 
     .ai-chat-head {
         gap: 12px;
+    }
+
+    .ai-chat-disclaimer p {
+        white-space: normal;
     }
 
     .ai-chat-head .ghost-btn {
@@ -3709,8 +3792,13 @@ html[data-theme="light"] .about-section-framed {
 html[data-theme="light"] .about-section-head h2,
 html[data-theme="light"] .about-panel-head h3,
 html[data-theme="light"] .about-contact-card h3,
+html[data-theme="light"] .about-release-identity h2,
 html[data-theme="light"] .stats-group-head h3 {
     color: var(--text-strong);
+}
+
+html[data-theme="light"] .about-release-identity {
+    border-right-color: rgba(86, 116, 104, 0.16);
 }
 
 html[data-theme="light"] .stats-group,
@@ -3916,11 +4004,28 @@ html[data-theme="light"] .about-divider {
     .portal-module-grid,
     .home-module-section,
     .about-contact-grid,
+    .about-release-layout,
     .stats-cards-3,
     .stats-cards-4,
     .about-stat-grid,
     .about-stat-grid-compact {
         grid-template-columns: 1fr;
+    }
+
+    .about-release-identity {
+        min-width: 0;
+        padding-right: 0;
+        padding-bottom: 14px;
+        border-right: 0;
+        border-bottom: 1px solid rgba(164, 205, 190, 0.22);
+    }
+
+    html[data-theme="light"] .about-release-identity {
+        border-bottom-color: rgba(86, 116, 104, 0.16);
+    }
+
+    .about-release-link {
+        justify-self: start;
     }
 
     .dataset-catalog {

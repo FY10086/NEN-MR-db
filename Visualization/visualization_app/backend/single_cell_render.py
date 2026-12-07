@@ -449,6 +449,8 @@ def render_single_cell_status_compare_figure(
     fmt: str = "png",
 ) -> bytes:
     export = frame.loc[:, ["status", "expression"]].copy()
+    expr = export["expression"].clip(lower=0)
+    export["expression_plot"] = expr if frame.attrs.get("expression_is_log1p", False) else np.log1p(expr)
     r_script = textwrap.dedent(
         """
         args <- commandArgs(trailingOnly = TRUE)
@@ -462,7 +464,6 @@ def render_single_cell_status_compare_figure(
 
         plot_data <- read.csv(data_path, stringsAsFactors = FALSE)
         plot_data <- subset(plot_data, !is.na(status) & status != "")
-        plot_data$expression_plot <- pmax(log1p(pmax(plot_data$expression, 0)), 0)
 
         save_plot <- function(plot_object) {
           if (fmt == "pdf") {
@@ -499,7 +500,6 @@ def render_single_cell_status_compare_figure(
               data.frame(
                 status = df$status[1],
                 mean_expr = mean(df$expression_plot, na.rm = TRUE),
-                median_expr = median(df$expression_plot, na.rm = TRUE),
                 detect_rate = mean(df$expression > 0, na.rm = TRUE)
               )
             })
@@ -511,7 +511,7 @@ def render_single_cell_status_compare_figure(
           y_lower <- 0
           y_upper <- max(expr_top + 0.16 * expr_span + 0.18, 4.55)
           axis_label_lookup <- setNames(
-            sprintf("%s\\nmed %.2f | exp %.0f%%", as.character(summary_data$status), summary_data$median_expr, summary_data$detect_rate * 100),
+            sprintf("%s\\nmean %.2f | exp %.0f%%", as.character(summary_data$status), summary_data$mean_expr, summary_data$detect_rate * 100),
             as.character(summary_data$status)
           )
           plot_data$status_axis <- factor(
@@ -583,7 +583,7 @@ def render_single_cell_status_compare_figure(
             ) +
             jitter_layer +
             stat_summary(
-              fun = median,
+              fun = mean,
               geom = "point",
               shape = 21,
               size = 2.4,
@@ -729,7 +729,7 @@ def _render_status_compare_png(frame: pd.DataFrame, gene: str, width: int, heigh
         _draw_text(draw, (left, top + 20), "No status-stratified cells are available", fill="#64748b", size=20)
         return _save_png(image)
 
-    data["expression_plot"] = np.log1p(data["expression"].to_numpy(dtype=float))
+    data["expression_plot"] = data["expression"] if frame.attrs.get("expression_is_log1p", False) else np.log1p(data["expression"].to_numpy(dtype=float))
     preferred = ["Normal", "Tumor"]
     observed = data["status"].drop_duplicates().tolist()
     statuses = [value for value in preferred if value in observed] + [value for value in observed if value not in preferred]
@@ -797,7 +797,8 @@ def _render_status_compare_png(frame: pd.DataFrame, gene: str, width: int, heigh
                 draw.ellipse((x - 1, y - 1, x + 1, y + 1), fill=_blend_hex_to_background(color, 0.38), outline=None)
 
         detect_rate = float((raw_values > 0).mean() * 100)
-        label = f"{status_value}\nmed {median:.2f} | exp {detect_rate:.0f}%"
+        mean_value = float(np.mean(values))
+        label = f"{status_value}\nmean {mean_value:.2f} | exp {detect_rate:.0f}%"
         lines = label.split("\n")
         _draw_text(draw, (center_x - int(slot_width * 0.34), bottom + 12), lines[0], fill="#102033", size=15, bold=True)
         _draw_text(draw, (center_x - int(slot_width * 0.34), bottom + 32), lines[1], fill="#364152", size=13)

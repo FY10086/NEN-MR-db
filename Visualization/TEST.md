@@ -23,6 +23,16 @@ Expected:
 - all tests pass
 - test count may change as module contract tests are added; prefer the focused commands below when validating a narrow AI export change
 
+Focused download-contract check:
+
+```bash
+python3 -m unittest tests.test_download_contract
+```
+
+Expected:
+- the final QS/H5AD routes resolve to `download_release_v1/final.*`
+- the 282,494-cell QC QS/H5AD routes resolve to `download_release_v1/intermediate.*`
+
 Focused AI Markdown export checks:
 
 ```bash
@@ -347,3 +357,24 @@ curl -I "http://<server-public-ip>:18080/trait-mr"
 Expected:
 - each route returns an HTTP success status
 - the browser can load the portal, eQTL workspace, and trait MR workspace over the public IP
+
+
+## 2026-11-16 phenotype presentation rollback
+
+At the user request, reverted the 2026-11-12 phenotype presentation revision using its verified pre-change snapshots. Unrelated existing changes and raw MR data were preserved. Rollback backup and validation records: `var/phenotype-rollback-20261116-151700`.
+
+Rollback validation: CLI --help passed; full catalog dry run covered 615,868 eQTL and 268,880 trait MR rows; all 30 raw SHA256 values unchanged. Backend health, public eQTL, browse, trait-MR, dataset catalog and eQTL query passed (173 rows). Main service and four workers restarted and active. Restored snapshot tests: 25/27 passed; two literal-text failures in download and trait-MR frontend contracts remain in the pre-change version (full log in rollback folder). Public /health returns 404; backend /health returns 200.
+
+AI chat: run python -m unittest discover -s tests -p test_ai_chat_retry.py. On all three chat pages verify elapsed waiting time, final answer, and status cleanup after errors.
+
+With isolated credentials, check that website chat resolves to OpenAI even when a DeepSeek credential exists. Check both providers separately with the comparison runner.
+
+Verify that Download answer (.md) saves the selected assistant response and that both comparison models receive the same English system prompt.
+
+## Single-cell download release v2
+
+Run the download contract and download-page tests. Issue a GET with Range: bytes=0-15 for each of the four public single-cell resources. Confirm the response is 206 and verify the attachment filename, byte length and signature against the release manifest. The two prefiltered aliases resolve to the input files.
+
+Validate the final atlas download names, HTTP range responses, and the expression browser against NENIA_v1_final.h5ad after a single-cell release.
+
+For input releases, verify the intermediate and prefiltered download aliases, identical metadata for retained cells, and explicit missing QC scores for cells below the screening threshold.

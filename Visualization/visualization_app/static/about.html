@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>About | NENIA</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=20260630icp">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261126-about-release">
     <script>
         (function () {
             try {
@@ -26,16 +26,16 @@
 
     <header class="portal-site-header">
         <div class="portal-site-header-inner">
-            <a class="portal-brand" href="/static/index.html">NENIA</a>
+            <a class="portal-brand" href="/">NENIA</a>
             <div class="portal-header-actions">
                 <nav class="portal-nav" aria-label="Primary">
-                    <a class="portal-nav-link" href="/static/index.html">Home</a>
-                    <a class="portal-nav-link" href="/static/eqtl.html">eQTL & SC</a>
-                    <a class="portal-nav-link" href="/static/browse.html">Gene browse</a>
-                    <a class="portal-nav-link" href="/static/trait-mr.html">Bidirectional MR</a>
-                    <a class="portal-nav-link" href="/static/download.html">Download</a>
-                    <a class="portal-nav-link" href="/static/help.html">Help</a>
-                    <a class="portal-nav-link is-active" href="/static/about.html" aria-current="page">About me</a>
+                    <a class="portal-nav-link" href="/">Home</a>
+                    <a class="portal-nav-link" href="/eqtl">eQTL & SC</a>
+                    <a class="portal-nav-link" href="/browse">Gene browse</a>
+                    <a class="portal-nav-link" href="/trait-mr">Bidirectional MR</a>
+                    <a class="portal-nav-link" href="/download">Download</a>
+                    <a class="portal-nav-link" href="/help">Help</a>
+                    <a class="portal-nav-link is-active" href="/about" aria-current="page">About me</a>
                 </nav>
                 <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Dark</button>
             </div>
@@ -43,6 +43,18 @@
     </header>
 
     <main class="portal-shell portal-shell-narrow about-shell">
+
+        <section class="section-card about-section about-section-framed about-release" aria-labelledby="about-release-title">
+            <div class="about-accent-line" aria-hidden="true"></div>
+            <div class="about-release-layout">
+                <div class="about-release-identity">
+                    <p class="eyebrow">Single-cell atlas release</p>
+                    <h2 id="about-release-title">v1.0</h2>
+                </div>
+                <p class="workspace-copy">Atlas v1.0 is available for download. The expression browser uses the same 206,434-cell atlas. MR result tables remain at v1.0.</p>
+                <a class="ghost-btn about-release-link" href="/download">Download files</a>
+            </div>
+        </section>
 
         <section class="section-card about-section about-section-framed">
             <div class="about-accent-line" aria-hidden="true"></div>
@@ -70,7 +82,7 @@
                         </div>
                         <div class="stats-card">
                             <strong>6</strong>
-                            <p class="workspace-copy">6 organs</p>
+                            <p class="workspace-copy">NENs from six anatomical sites</p>
                         </div>
                     </div>
                 </article>
@@ -81,20 +93,20 @@
                     </div>
                     <div class="stats-cards stats-cards-4">
                         <div class="stats-card">
-                            <strong>282494</strong>
-                            <p class="workspace-copy">282494 cells</p>
+                            <strong>206,434</strong>
+                            <p class="workspace-copy">Cells retained from 281,989 input cells</p>
                         </div>
                         <div class="stats-card">
-                            <strong>88</strong>
-                            <p class="workspace-copy">88 samples</p>
+                            <strong>76</strong>
+                            <p class="workspace-copy">Samples: 33 Normal and 43 Tumor</p>
                         </div>
                         <div class="stats-card">
-                            <strong>10</strong>
-                            <p class="workspace-copy">10 datasets</p>
+                            <strong>8</strong>
+                            <p class="workspace-copy">Datasets</p>
                         </div>
                         <div class="stats-card">
                             <strong>4</strong>
-                            <p class="workspace-copy">4 organs</p>
+                            <p class="workspace-copy">Organs: stomach, small intestine, lung and pancreas</p>
                         </div>
                     </div>
                 </article>

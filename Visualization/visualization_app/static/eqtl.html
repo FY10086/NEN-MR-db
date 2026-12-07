@@ -4,10 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>scMR Viewer</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=20260630icp">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261124-disclaimer-oneline">
     <script>
         (function () {
             try {
+                [
+                    "nen-mrdb:eqtl-query-job",
+                    "nen-mrdb:eqtl-query-job:v2",
+                    "nen-mrdb:eqtl-query-job:v3",
+                ].forEach((key) => sessionStorage.removeItem(key));
                 const storedTheme = localStorage.getItem("nen-theme");
                 document.documentElement.dataset.theme = storedTheme === "dark" ? "dark" : "light";
             } catch (error) {
@@ -26,16 +31,16 @@
 
     <header class="portal-site-header">
         <div class="portal-site-header-inner">
-            <a class="portal-brand" href="/static/index.html">NENIA</a>
+            <a class="portal-brand" href="/">NENIA</a>
             <div class="portal-header-actions">
                 <nav class="portal-nav" aria-label="Primary">
-                    <a class="portal-nav-link" href="/static/index.html">Home</a>
-                    <a class="portal-nav-link is-active" href="/static/eqtl.html" aria-current="page">eQTL & SC</a>
-                    <a class="portal-nav-link" href="/static/browse.html">Gene browse</a>
-                    <a class="portal-nav-link" href="/static/trait-mr.html">Bidirectional MR</a>
-                    <a class="portal-nav-link" href="/static/download.html">Download</a>
-                    <a class="portal-nav-link" href="/static/help.html">Help</a>
-                    <a class="portal-nav-link" href="/static/about.html">About me</a>
+                    <a class="portal-nav-link" href="/">Home</a>
+                    <a class="portal-nav-link is-active" href="/eqtl" aria-current="page">eQTL & SC</a>
+                    <a class="portal-nav-link" href="/browse">Gene browse</a>
+                    <a class="portal-nav-link" href="/trait-mr">Bidirectional MR</a>
+                    <a class="portal-nav-link" href="/download">Download</a>
+                    <a class="portal-nav-link" href="/help">Help</a>
+                    <a class="portal-nav-link" href="/about">About me</a>
                 </nav>
                 <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">Dark</button>
             </div>
@@ -194,7 +199,7 @@
                         </div>
                         <div class="trait-table-notes" aria-label="MR table interpretation notes">
                             <article class="trait-table-note-card">
-                                <p>Each row treats a gene expression feature as the exposure and the selected neuroendocrine neoplasm endpoint as the outcome. The table keeps the gene, method, effect estimate, uncertainty interval, significance values, instrument count, and NEN cancer type together for review before opening gene-level single-cell evidence.</p>
+                                <p>Each row treats a gene expression feature as the exposure and the selected neuroendocrine neoplasms endpoint as the outcome. The table keeps the gene, method, effect estimate, uncertainty interval, significance values, instrument count, and NEN type together for review before opening gene-level single-cell evidence.</p>
                             </article>
                             <article class="trait-table-note-card">
                                 <p>Sensitivity analyses follow the number of instruments: records with one SNP are not tested, two SNPs report heterogeneity only, three SNPs report heterogeneity and pleiotropy, and four or more SNPs report the full set. MR-PRESSO global test P values are reported only when nsnp &gt;= 4.</p>
@@ -218,7 +223,7 @@
                                         <th>pleiotropy_pval</th>
                                         <th>mrpresso_pval</th>
                                         <th>nsnp</th>
-                                        <th>NEN Cancer Type</th>
+                                        <th>NEN type</th>
                                     </tr>
                                 </thead>
                                 <tbody id="results-table-body"></tbody>
@@ -592,17 +597,20 @@
                         <a id="ai-report-download" class="ghost-btn" href="#" download>Export AI report (.md)</a>
                     </div>
                     <p class="ai-chat-note">
-                        This panel uses the configured AI service to analyze results and answer questions. If AI chat is disabled, use Export AI report to obtain the standardized output and submit it to an LLM.
+                        <!-- AI_DAILY_QUOTA -->
                     </p>
                     <div id="ai-chat-messages" class="ai-chat-messages" aria-live="polite"></div>
                     <div id="ai-chat-status" class="ai-chat-status">Click Send to interpret the current analysis result.</div>
                     <div class="ai-chat-composer">
                         <label class="control-block ai-chat-input-block" for="ai-chat-input">
-                            <span>Follow-up question</span>
-                            <textarea id="ai-chat-input" rows="3" placeholder="Ask a follow-up question about the current result"></textarea>
+                            <span id="ai-chat-input-label">Report interpretation request</span>
+                            <textarea id="ai-chat-input" rows="3" readonly>Interpret the analysis results.</textarea>
                         </label>
                         <button id="ai-chat-send" class="ghost-btn" type="button">Send</button>
                     </div>
+                    <aside class="ai-chat-disclaimer" aria-label="Research use notice">
+                        <p><strong>Disclaimer.</strong> Research reference only. May be incomplete or inaccurate; not medical, diagnostic, or clinical advice. Verify independently before citation or use.</p>
+                    </aside>
                 </section>
             </section>
         </main>
@@ -622,6 +630,6 @@
     </div>
     <script src="/static/js/theme.js?v=20260604h"></script>
     <script src="/static/vendor/gsap.min.js?v=20260410a"></script>
-    <script src="/static/js/app.js?v=20260713-sc-vector-pdf"></script>
+    <script src="/static/js/app.js?v=20261207-status-mean"></script>
 </body>
 </html>

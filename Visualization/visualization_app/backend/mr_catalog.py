@@ -25,8 +25,8 @@ TRAIT_CANCER_TOKEN_MAP = {
     "SMALL_INTESTINE": "SMALL_INTESTINE_CANCER",
     "COLORECTAL": "COLORECTAL_CANCER",
     "COLON": "COLORECTAL_CANCER",
-    "RECTAL": "COLORECTAL_CANCER",
-    "RECTUM": "COLORECTAL_CANCER",
+    "RECTAL": "RECTUM_CANCER",
+    "RECTUM": "RECTUM_CANCER",
     "BREAST": "BREAST_CANCER",
     "PROSTATE": "PROSTATE_CANCER",
     "THYROID": "THYROID_CANCER",
@@ -35,30 +35,51 @@ TRAIT_CANCER_TOKEN_MAP = {
 }
 
 TRAIT_DISPLAY_TOKEN_MAP = {
-    "C3_LUNG_NEUROENDO_EXALLC": "Lung Cancer",
-    "C3_PANCREAS_NEUROENDOCRINE_EXALLC": "Pancreas Cancer",
-    "C3_STOMACH_NEUROENDOCRINE_EXALLC": "Stomach Cancer",
-    "C3_SMALL_INTESTINE_NEUROENDOCRINE_EXALLC": "Small Intestine Cancer",
-    "C3_COLORECTAL_NEUROENDO_EXALLC": "Colorectal Cancer",
-    "C3_RECTUM_NEUROENDOCRINE_EXALLC": "Rectum Cancer",
+    "C3_LUNG_NEUROENDO_EXALLC": "Lung NENs",
+    "C3_PANCREAS_NEUROENDOCRINE_EXALLC": "Pancreatic NENs",
+    "C3_STOMACH_NEUROENDOCRINE_EXALLC": "Gastric NENs",
+    "C3_SMALL_INTESTINE_NEUROENDOCRINE_EXALLC": "Small intestinal NENs",
+    "C3_COLORECTAL_NEUROENDO_EXALLC": "Colorectal NENs",
+    "C3_RECTUM_NEUROENDOCRINE_EXALLC": "Rectal NENs",
 }
 
 
+def nen_type_display_name(dataset_id: str) -> str:
+    """User-facing NEN endpoint name. Clinical trait labels are not rewritten here."""
+    upper = str(dataset_id or "").upper()
+    if not upper:
+        return ""
+    if "GCST90624810" in upper or "AFRICAN_AMERICAN" in upper:
+        return "Small-cell lung cancer (African American)"
+    if "GCST004746" in upper:
+        return "Small-cell lung cancer"
+    if "MIX_CANCER" in upper or "PAN_CANCER" in upper or "PAN-CANCER" in upper:
+        return "Pan-NENs"
+    for key, label in TRAIT_DISPLAY_TOKEN_MAP.items():
+        if key in upper:
+            return label
+    if "SMALL_INTESTINE" in upper:
+        return "Small intestinal NENs"
+    if "COLORECTAL" in upper:
+        return "Colorectal NENs"
+    if "RECTUM" in upper or "RECTAL" in upper:
+        return "Rectal NENs"
+    if "PANCREA" in upper:
+        return "Pancreatic NENs"
+    if "STOMACH" in upper or "GASTRIC" in upper:
+        return "Gastric NENs"
+    if "LUNG_NEUROENDO" in upper or "C3_LUNG" in upper:
+        return "Lung NENs"
+    return ""
+
+
 def build_dataset_display_name(filename: str) -> str:
-    if "C3" in filename:
-        return "finngen-cancertype"
-    if "Mix_cancer" in filename:
-        return "GWAScatalog-Pan-cancer"
-    marker = "eQTL_"
-    end = "_cancer"
-    if marker in filename and end in filename:
-        start_idx = filename.index(marker) + len(marker)
-        end_idx = filename.index(end) + len(end)
-        cancer_label = filename[start_idx:end_idx]
-    else:
-        cancer_label = filename.replace(".csv", "")
-    cancer_label = cancer_label.replace("Mix_cancer", "Pan-cancer")
-    return f"GWAScatalog-{cancer_label}"
+    label = nen_type_display_name(filename)
+    if "C3_" in str(filename or ""):
+        return f"FinnGen {label or 'NEN'}"
+    if label:
+        return f"GWAS {label}"
+    return str(filename or "").replace(".csv", "") or "Dataset"
 
 
 def dataset_source_label(dataset_id: str) -> str:
@@ -87,13 +108,7 @@ def split_trait_dataset_filename(filename: str) -> tuple[str, str]:
 
 def build_trait_dataset_display_name(filename: str) -> str:
     base_name, _ = split_trait_dataset_filename(filename)
-    if base_name in TRAIT_DISPLAY_TOKEN_MAP:
-        return TRAIT_DISPLAY_TOKEN_MAP[base_name]
-    if "Mix_cancer" in base_name:
-        return "Pan-cancer"
-    if "_cancer" in base_name:
-        return base_name.split("_", 1)[-1].replace("_cancer", "").replace("_", " ")
-    return base_name.replace("_", " ")
+    return nen_type_display_name(base_name) or nen_type_display_name(filename) or base_name.replace("_", " ")
 
 
 def strip_trait_prefix(value: Any) -> str:
@@ -170,6 +185,18 @@ def build_trait_direction(exposure: Any, outcome: Any) -> str:
     if not exposure_label and not outcome_label:
         return ""
     return f"{exposure_label or '-'} -> {outcome_label or '-'}"
+
+
+def display_trait_direction(exposure: Any, outcome: Any, nen_label: str, nen_display: str) -> str:
+    """Show the dataset NEN endpoint by its display name and leave the clinical trait unchanged."""
+    role = resolve_trait_nen_role(exposure, outcome, nen_label)
+    left = normalize_trait_feature_label(exposure) or "-"
+    right = normalize_trait_feature_label(outcome) or "-"
+    if role == "exposure" and nen_display:
+        left = nen_display
+    elif role == "outcome" and nen_display:
+        right = nen_display
+    return f"{left} -> {right}"
 
 
 def discover_methods(csv_path: Path) -> List[str]:
@@ -277,11 +304,12 @@ class MRCatalog:
         filtered = self._apply_methods(filtered, methods)
         filtered = filtered.sort_values(by=["fdr", "pval"], ascending=[True, True], kind="mergesort")
         dataset_nen_label = canonical_cancer_label(dataset_id)
+        nen_display = nen_type_display_name(dataset_id)
         rows = []
         for row in filtered.to_dict(orient="records"):
             sanitized = {key: self._sanitize_value(value) for key, value in row.items()}
             if "outcome" in sanitized:
-                sanitized["nen_cancer_type"] = canonical_cancer_label(sanitized.get("outcome")) or dataset_nen_label
+                sanitized["nen_cancer_type"] = nen_display or canonical_cancer_label(sanitized.get("outcome")) or dataset_nen_label
             rows.append(sanitized)
         return {
             "dataset_id": dataset_id,
@@ -329,6 +357,7 @@ class MRCatalog:
                 continue
             gene_frame = gene_frame.sort_values(by=["fdr", "pval"], ascending=[True, True], kind="mergesort")
             dataset_nen_label = canonical_cancer_label(dataset["dataset_id"])
+            nen_display = nen_type_display_name(dataset["dataset_id"])
             for row in gene_frame.to_dict(orient="records"):
                 sanitized = {key: self._sanitize_value(value) for key, value in row.items()}
                 sanitized["dataset_id"] = dataset["dataset_id"]
@@ -338,9 +367,10 @@ class MRCatalog:
                 sanitized["project"] = _browse_project_label(dataset["dataset_id"], sanitized["dataset_display_name"])
                 sanitized["default_organ"] = dataset.get("default_organ") or default_organ_for_dataset(dataset["dataset_id"]) or ""
                 if "outcome" in sanitized:
-                    sanitized["nen_cancer_type"] = canonical_cancer_label(sanitized.get("outcome")) or dataset_nen_label
+                    sanitized["nen_cancer_type"] = nen_display or canonical_cancer_label(sanitized.get("outcome")) or dataset_nen_label
                 rows.append(sanitized)
 
+        rows = _sort_browse_rows(rows)
         return {
             "gene": normalized_gene,
             "dataset_scope": selected_scope or "all",
@@ -390,11 +420,24 @@ class MRCatalog:
 
     @staticmethod
     def _sanitize_value(value: Any) -> Any:
-        if value is None:
-            return None
-        if pd.isna(value):
-            return None
-        if isinstance(value, float) and not math.isfinite(value):
+        if value is None or isinstance(value, bool):
+            return value
+        if isinstance(value, int):
+            return value
+        if isinstance(value, float):
+            return value if math.isfinite(value) else None
+        # DataFrame.to_dict can hand back numpy scalars. JSON only accepts plain numbers.
+        type_name = type(value).__name__
+        if type_name.startswith("float"):
+            number = float(value)
+            return number if math.isfinite(number) else None
+        if type_name.startswith("int"):
+            return int(value)
+        try:
+            missing = pd.isna(value)
+        except (TypeError, ValueError):
+            return value
+        if getattr(missing, "ndim", 0) == 0 and bool(missing):
             return None
         return value
 
@@ -425,6 +468,7 @@ class TraitMRCatalog(MRCatalog):
         datasets = list(dataset_map.values())
         for dataset in datasets:
             dataset["iv_strength_options"].sort(key=_trait_iv_sort_key)
+        datasets.sort(key=_trait_dataset_sort_key)
         return datasets
 
     def available_methods(self, source_filename: str = DEFAULT_TRAIT_METHOD_SOURCE) -> List[str]:
@@ -452,19 +496,32 @@ class TraitMRCatalog(MRCatalog):
         dataset_filename = self.resolve_dataset_filename(dataset_id, iv_strength)
         payload = super().query_dataset(dataset_filename, significance_mode, significance_threshold, methods)
         dataset_nen_label = canonical_cancer_label(dataset_id) or canonical_cancer_label(dataset_filename)
+        nen_display = nen_type_display_name(dataset_id) or nen_type_display_name(dataset_filename)
         normalized_rows = []
         for row in payload["rows"]:
             normalized = dict(row)
             normalized["feature"] = resolve_trait_feature(row.get("exposure"), row.get("outcome"), dataset_nen_label)
-            normalized["nen_cancer_type"] = dataset_nen_label
+            normalized["nen_cancer_type"] = nen_display or dataset_nen_label
             normalized["nen_role"] = resolve_trait_nen_role(row.get("exposure"), row.get("outcome"), dataset_nen_label)
-            normalized["direction"] = build_trait_direction(row.get("exposure"), row.get("outcome"))
+            normalized["direction"] = display_trait_direction(
+                row.get("exposure"),
+                row.get("outcome"),
+                dataset_nen_label,
+                nen_display,
+            )
             normalized_rows.append(normalized)
         payload["rows"] = normalized_rows
         payload["dataset_family"] = dataset_id
         payload["dataset_id"] = dataset_filename
         payload["iv_strength"] = iv_strength or ""
         return payload
+
+
+def _trait_dataset_sort_key(dataset: Dict[str, Any]) -> tuple[int, str]:
+    dataset_id = str(dataset.get("dataset_id") or "")
+    source = dataset.get("dataset_source") or dataset_source_label(dataset_id)
+    source_rank = 0 if source == "FinnGen" else 1
+    return (source_rank, dataset_id)
 
 
 def _trait_iv_sort_key(value: str) -> tuple[int, float, str]:
@@ -481,6 +538,25 @@ def _browse_project_label(dataset_id: str, display_name: str) -> str:
     label = (display_name or dataset_id or "").replace("GWAScatalog-", "").replace("finngen-", "FinnGen ")
     label = label.replace("_", " ").replace(".csv", "")
     return re.sub(r"\s+", " ", label).strip()
+
+
+def _sort_browse_rows(rows: list[dict]) -> list[dict]:
+    if len(rows) < 2:
+        return rows
+    ordered = pd.DataFrame(rows)
+    ordered["_sort_fdr"] = pd.to_numeric(ordered["fdr"], errors="coerce") if "fdr" in ordered.columns else pd.NA
+    ordered["_sort_pval"] = pd.to_numeric(ordered["pval"], errors="coerce") if "pval" in ordered.columns else pd.NA
+    ordered = ordered.sort_values(
+        by=["_sort_fdr", "_sort_pval"],
+        ascending=[True, True],
+        kind="mergesort",
+        na_position="last",
+    ).drop(columns=["_sort_fdr", "_sort_pval"])
+    # Sorting rebuilds a DataFrame, which turns missing numbers back into NaN.
+    return [
+        {key: MRCatalog._sanitize_value(value) for key, value in row.items()}
+        for row in ordered.to_dict(orient="records")
+    ]
 
 
 def _normalize_dataset_scope(dataset_scope) -> list[str]:

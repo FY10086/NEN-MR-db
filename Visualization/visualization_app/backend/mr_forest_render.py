@@ -335,8 +335,8 @@ def _render_trait_mr_forest_with_r(
         axis_breaks <- sort(unique(c(0, 1, mid1, mid2, display_max)))
         axis_breaks <- axis_breaks[axis_breaks >= display_min - 1e-6 & axis_breaks <= display_max + 1e-6]
 
-        direction_levels <- c("NEN as exposure", "NEN as outcome")
-        direction_palette <- c("NEN as exposure" = "#b04d2e", "NEN as outcome" = "#285f89")
+        direction_levels <- c("NENs as exposure", "NENs as outcome")
+        direction_palette <- c("NENs as exposure" = "#b04d2e", "NENs as outcome" = "#285f89")
         direction_frame <- data.frame(direction = factor(direction_levels, levels = direction_levels), x = NA_real_, y = NA_real_)
 
         p_forest <- ggplot(forest_data, aes(y = row_id)) +
@@ -358,7 +358,7 @@ def _render_trait_mr_forest_with_r(
           scale_color_manual(values = c("FDR < 0.05" = "#c23b3b", "FDR >= 0.05" = "#9aa0a6"), name = "FDR") +
           scale_shape_manual(
             name = "Direction",
-            values = c("NEN as exposure" = 16, "NEN as outcome" = 16),
+            values = c("NENs as exposure" = 16, "NENs as outcome" = 16),
             guide = guide_legend(order = 1, override.aes = list(colour = direction_palette[direction_levels], size = 4))
           ) +
           scale_size_identity() +
@@ -537,16 +537,16 @@ def _forest_point_color(row: pd.Series) -> str:
 def _forest_label_group(row: pd.Series) -> str:
     role = str(row.get("nen_role", "")).strip().lower()
     if role == "exposure":
-        return "NEN as exposure"
+        return "NENs as exposure"
     if role == "outcome":
-        return "NEN as outcome"
+        return "NENs as outcome"
     return "Neutral"
 
 
 def _forest_label_color(group: str) -> str:
     return {
-        "NEN as exposure": FOREST_LABEL_EXPOSURE_COLOR,
-        "NEN as outcome": FOREST_LABEL_OUTCOME_COLOR,
+        "NENs as exposure": FOREST_LABEL_EXPOSURE_COLOR,
+        "NENs as outcome": FOREST_LABEL_OUTCOME_COLOR,
         "Neutral": "#364152",
     }.get(group, "#364152")
 
@@ -594,9 +594,9 @@ def _draw_trait_forest_legend(draw: ImageDraw.ImageDraw, x: int, y: int) -> None
 
     _draw_text(draw, (x, y), "Direction", fill="#1a1a1a", size=title_size, bold=True)
     draw.ellipse((x + 110, y + 6, x + 126, y + 22), fill=FOREST_LABEL_EXPOSURE_COLOR, outline=FOREST_LABEL_EXPOSURE_COLOR)
-    _draw_text(draw, (x + 136, y), "NEN as exposure", fill="#425466", size=text_size)
+    _draw_text(draw, (x + 136, y), "NENs as exposure", fill="#425466", size=text_size)
     draw.ellipse((x + 340, y + 6, x + 356, y + 22), fill=FOREST_LABEL_OUTCOME_COLOR, outline=FOREST_LABEL_OUTCOME_COLOR)
-    _draw_text(draw, (x + 366, y), "NEN as outcome", fill="#425466", size=text_size)
+    _draw_text(draw, (x + 366, y), "NENs as outcome", fill="#425466", size=text_size)
 
     or_x = x + column_gap
     _draw_text(draw, (or_x, y), "OR", fill="#1a1a1a", size=title_size, bold=True)

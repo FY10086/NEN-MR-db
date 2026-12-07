@@ -35,10 +35,11 @@ Prepare the external data directory with this structure:
   MR-scdata/
     four_organ_atlas/
       human/
-        reannov4_final/
-          data/
-            seu.h5ad
-            seu.qs
+        download_counts_v1_76samples/
+          NENIA_v1_final.h5ad
+          NENIA_v1_final.qs
+          NENIA_v1_input.h5ad
+          NENIA_v1_input.qs
 ```
 
 Required application inputs:
@@ -49,6 +50,8 @@ Required application inputs:
 - `SCMR_H5AD_PATH`: single-cell atlas `.h5ad`
 
 The app expects the single-cell metadata to include usable organ, status/condition, and cell-type fields. It checks common field names such as `organ`, `status`, `condition_group`, `cell_type`, and `celltype_manual`.
+
+The v1.0 download catalog contains 76 samples. In download_counts_v1_76samples the input files retain 281,989 cells, and NENIA_v1_final.qs and NENIA_v1_final.h5ad contain the same 206,434 final cells. Both formats contain RNA counts. The browser reads labels and UMAP from the downloadable final H5AD.
 
 ## Local Startup
 
@@ -77,7 +80,7 @@ export SCMR_MR_ROOT=/data/NEN-MR
 export SCMR_RESULTS_ROOT=/data/NEN-MR/MR_analysis/results
 export SCMR_TRAIT_RESULTS_ROOT=/data/NEN-MR/MR_analysis/results/双病
 export SCMR_TRAIT_EXTRA_RESULTS_ROOTS=/data/NEN-MR/MR_analysis/results/finngen_ukb
-export SCMR_H5AD_PATH=/data/NEN-MR/MR-scdata/four_organ_atlas/human/reannov4_final/data/seu.h5ad
+export SCMR_H5AD_PATH=/data/NEN-MR/MR-scdata/four_organ_atlas/human/download_counts_v1_76samples/NENIA_v1_final.h5ad
 export SCMR_FONT_THEME=times
 
 bash scripts/start_mvp_server.sh
@@ -92,7 +95,7 @@ Open:
 
 ## Optional AI Chat
 
-AI chat is off unless a deployment configures it outside this repository. This repository does not contain provider addresses, model names, or API keys. The Markdown export can still be downloaded and used with a model of your choice.
+AI chat stays off until a deployment sets its provider address, model, and API key outside this repository. This repository does not contain credentials or provider addresses. The Help pages describe the assistant used on the running site. A daily limit applies per IP address and resets at 00:00 UTC. The Markdown export can still be downloaded and used with a model of your choice.
 
 ## Systemd Deployment
 

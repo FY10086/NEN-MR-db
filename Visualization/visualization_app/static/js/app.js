@@ -6,7 +6,7 @@ const FOREST_PLOT_WIDTH = 1600;
 const FOREST_PLOT_HEIGHT = 1180;
 const HEATMAP_PLOT_WIDTH = 1600;
 const HEATMAP_PLOT_HEIGHT = 1180;
-const QUERY_SESSION_KEY = "nen-mrdb:eqtl-query-job";
+const QUERY_SESSION_KEY = "nen-mrdb:eqtl-query-job:v4";
 const PLOT_JOB_SESSION_KEY = "nen-mrdb:plot-jobs:v1";
 const PLOT_JOB_SESSION_TTL_MS = 23 * 60 * 60 * 1000;
 const hasGsap = typeof window.gsap !== "undefined";
@@ -50,6 +50,7 @@ const state = {
         contextKey: "",
         messages: [],
         loading: false,
+        quotaExhausted: false,
     },
 };
 
@@ -1189,7 +1190,11 @@ function clearGeneImages() {
 
 function prepareGenePlotAsset(base, plotName, imageId, params) {
     const assetBase = `${base}/plots/${plotName}`;
-    const query = params.toString();
+    const plotParams = new URLSearchParams(params);
+    if (plotName === "status_compare") {
+        plotParams.set("summary", "mean");
+    }
+    const query = plotParams.toString();
     const pngHref = `${assetBase}.png?${query}`;
     const webpHref = `${assetBase}.webp?${query}`;
     const pdfHref = `${assetBase}.pdf?${query}`;
@@ -1383,6 +1388,32 @@ function buildAiChatParams() {
     return params;
 }
 
+function aiChatHasInterpretation() {
+    return state.aiChat.messages.some((message) => message.role === "assistant");
+}
+
+function setAiChatComposerMode(mode) {
+    const input = document.getElementById("ai-chat-input");
+    const label = document.getElementById("ai-chat-input-label");
+    const button = document.getElementById("ai-chat-send");
+    if (!input) {
+        return;
+    }
+    const blocked = Boolean(state.aiChat.quotaExhausted);
+    const followUp = mode === "follow-up";
+    input.readOnly = !followUp || blocked;
+    input.disabled = blocked;
+    input.value = followUp ? "" : "Interpret the analysis results.";
+    input.placeholder = followUp && !blocked ? "Ask a follow-up question about this result." : "";
+    if (label) {
+        label.textContent = followUp ? "Follow-up question" : "Report interpretation request";
+    }
+    if (button && !state.aiChat.loading) {
+        button.disabled = blocked;
+    }
+    autoResizeAiChatInput(input);
+}
+
 function refreshAiChatForCurrentContext() {
     const params = buildAiChatParams();
     const contextKey = params ? JSON.stringify(params) : "";
@@ -1392,81 +1423,69 @@ function refreshAiChatForCurrentContext() {
     state.aiChat.contextKey = contextKey;
     state.aiChat.messages = [];
     renderAiChatMessages();
-    const input = document.getElementById("ai-chat-input");
-    if (input) {
-        input.value = "Interpret the analysis results.";
-        input.readOnly = true;
-        autoResizeAiChatInput(input);
+    setAiChatComposerMode("fixed");
+    if (!state.aiChat.quotaExhausted) {
+        setAiChatStatus("Ready. Click Send to interpret the current result.");
     }
-    setAiChatStatus("Ready. Click Send to interpret the current Export AI report.");
 }
 
-async function requestAiChat(messages, isInitial = false, initialDisplayContent = "Interpret the analysis results.") {
+async function sendAiChatMessage() {
     const params = buildAiChatParams();
-    if (!params || state.aiChat.loading) {
+    if (!params || state.aiChat.loading || state.aiChat.quotaExhausted) {
         return;
+    }
+    const followUp = aiChatHasInterpretation();
+    const input = document.getElementById("ai-chat-input");
+    const question = followUp && input ? input.value.trim() : "";
+    if (followUp && !question) {
+        setAiChatStatus("Enter a follow-up question about this result.");
+        return;
+    }
+    if (followUp) {
+        state.aiChat.messages.push({role: "user", content: question});
+        input.value = "";
+        autoResizeAiChatInput(input);
     }
     state.aiChat.loading = true;
     setAiChatBusy(true);
-    setAiChatStatus(isInitial ? "Interpreting the current Export AI report context..." : "Generating response...");
+    const started = Date.now();
+    const updateStatus = () => setAiChatStatus("Thinking about your report... " + Math.floor((Date.now() - started) / 1000) + " s");
+    updateStatus();
+    const progressTimer = window.setInterval(updateStatus, 1000);
     renderAiChatMessages();
     try {
-        const response = await api.chat({module: "eqtl", params, messages});
-        if (isInitial) {
-            state.aiChat.messages.push({
-                role: "user",
-                content: initialDisplayContent,
-            });
-            const input = document.getElementById("ai-chat-input");
-            if (input) {
-                input.readOnly = false;
-                input.placeholder = "Ask a follow-up question about the current result";
-                autoResizeAiChatInput(input);
-            }
+        const response = await api.chat({
+            module: "eqtl",
+            params,
+            messages: followUp ? state.aiChat.messages : [],
+        });
+        window.clearInterval(progressTimer);
+        setAiChatStatus("Preparing the answer for display...");
+        await new Promise(resolve => window.setTimeout(resolve, 0));
+        if (!followUp) {
+            state.aiChat.messages.push({role: "user", content: "Interpret the analysis results."});
         }
         state.aiChat.messages.push({role: "assistant", content: response.message});
-        const remaining = Number.isInteger(response.remaining) && response.remaining >= 0
-            ? ` · ${response.remaining} requests left today`
-            : "";
-        setAiChatStatus(`Basic model: ${response.model}${remaining}`);
+        state.aiChat.quotaExhausted = response.remaining === 0;
+        setAiChatComposerMode("follow-up");
+        setAiChatStatus(response.remaining === 0
+            ? "Daily limit reached. You can still download your answer or export the report."
+            : "Ask a follow-up question about this result.");
     } catch (error) {
-        if (isInitial) {
-            const input = document.getElementById("ai-chat-input");
+        if (followUp && state.aiChat.messages.at(-1)?.role === "user") {
+            state.aiChat.messages.pop();
             if (input) {
-                input.value = initialDisplayContent;
-                input.readOnly = true;
+                input.value = question;
                 autoResizeAiChatInput(input);
             }
         }
         setAiChatStatus(`AI interpretation failed: ${cleanErrorMessage(error.message)}`);
     } finally {
+        window.clearInterval(progressTimer);
         state.aiChat.loading = false;
         setAiChatBusy(false);
         renderAiChatMessages();
     }
-}
-
-function sendAiChatMessage() {
-    const input = document.getElementById("ai-chat-input");
-    if (state.aiChat.loading) {
-        return;
-    }
-    if (state.aiChat.messages.length === 0) {
-        const initialPrompt = "Interpret the analysis results.";
-        input.value = "";
-        autoResizeAiChatInput(input);
-        requestAiChat([], true, initialPrompt);
-        return;
-    }
-    const content = input.value.trim();
-    if (!content) {
-        return;
-    }
-    input.value = "";
-    autoResizeAiChatInput(input);
-    state.aiChat.messages.push({role: "user", content});
-    renderAiChatMessages();
-    requestAiChat(state.aiChat.messages);
 }
 
 function renderAiChatMessages() {
@@ -1493,6 +1512,7 @@ function renderAiChatMessage(message, index = -1) {
                 ${copyButton}
                 <span class="ai-chat-role">${isUser ? "You" : "AI"}</span>
                 <p>${escapeHtml(message.content)}</p>
+                ${!isUser && index >= 0 ? `<button type="button" data-export-answer="${index}">Download answer (.md)</button>` : ""}
             </div>
         </article>
     `;
@@ -1523,6 +1543,20 @@ function autoResizeAiChatInput(input) {
 }
 
 async function handleAiChatMessageClick(event) {
+    const download = event.target.closest("[data-export-answer]");
+    if (download) {
+        const index = Number(download.dataset.exportAnswer);
+        const answer = state.aiChat.messages[index];
+        if (answer?.role === "assistant") {
+            const url = URL.createObjectURL(new Blob([answer.content], {type: "text/markdown;charset=utf-8"}));
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `NENIA_app_answer_${index + 1}.md`;
+            link.click();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        return;
+    }
     const copyButton = event.target.closest("[data-ai-chat-copy-index]");
     if (!copyButton) {
         return;
@@ -1564,12 +1598,13 @@ async function copyTextToClipboard(text) {
 function setAiChatBusy(busy) {
     const button = document.getElementById("ai-chat-send");
     const input = document.getElementById("ai-chat-input");
+    const blocked = Boolean(state.aiChat.quotaExhausted);
     if (button) {
-        button.disabled = busy;
+        button.disabled = busy || blocked;
         button.textContent = busy ? "Sending..." : "Send";
     }
     if (input) {
-        input.disabled = busy;
+        input.disabled = busy || blocked;
     }
 }
 
@@ -1853,25 +1888,27 @@ function findDataset(datasetId) {
     };
 }
 
+function nenTypeLabel(dataset) {
+    const id = String(dataset?.dataset_id || "").toUpperCase();
+    if (!id) return "";
+    if (id.includes("GCST90624810") || id.includes("AFRICAN_AMERICAN")) {
+        return "Small-cell lung cancer (African American)";
+    }
+    if (id.includes("GCST004746")) return "Small-cell lung cancer";
+    if (id.includes("MIX_CANCER") || id.includes("PAN_CANCER") || id.includes("PAN-CANCER")) return "Pan-NENs";
+    if (id.includes("SMALL_INTESTINE") || id.includes("SMALLINTESTINE")) return "Small intestinal NENs";
+    if (id.includes("COLORECTAL")) return "Colorectal NENs";
+    if (id.includes("RECTUM") || id.includes("RECTAL")) return "Rectal NENs";
+    if (id.includes("PANCREA")) return "Pancreatic NENs";
+    if (id.includes("STOMACH") || id.includes("GASTRIC")) return "Gastric NENs";
+    if (id.includes("LUNG")) return "Lung NENs";
+    return "";
+}
+
 function organDisplayName(dataset) {
     const id = dataset?.dataset_id || "";
     if (!id) return "Dataset";
-    if (id.includes("Mix_cancer")) return "Pan-cancer";
-    if (id.includes("C3_")) {
-        const organToken = (id.match(/C3_([A-Z_]+?)_NEUROENDO/i) || [])[1] || "";
-        if (organToken) return `${humanizeToken(organToken)} Cancer`;
-        return "NEN Cancer";
-    }
-    const cancerMatch = id.match(/GCST\d+_(.+?)\.csv$/i);
-    if (cancerMatch) {
-        let raw = cancerMatch[1];
-        raw = raw.replace(/_African_American$/i, "");
-        raw = raw.replace(/_cancer$/i, "");
-        const parts = raw.split("_").filter(Boolean)
-            .map((p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase());
-        return `${parts.join(" ")} Cancer`;
-    }
-    return id.replace(".csv", "");
+    return nenTypeLabel(dataset) || id.replace(".csv", "");
 }
 
 function organGroup(dataset) {
@@ -1905,15 +1942,11 @@ function compactDatasetLabel(dataset) {
     if (!datasetId) {
         return "Dataset";
     }
+    const nen = nenTypeLabel(dataset) || "NEN";
     if (datasetId.includes("C3_")) {
-        const organToken = (datasetId.match(/C3_([A-Z_]+?)_NEUROENDO/) || [])[1] || "C3";
-        return `FinnGen ${humanizeToken(organToken)} Cancer`;
+        return `FinnGen ${nen}`;
     }
-    if (datasetId.includes("Mix_cancer")) {
-        return "GWAS Pan-cancer";
-    }
-    const cancerToken = (datasetId.match(/GCST\d+_(.+?)\.csv$/i) || [])[1] || datasetId.replace(".csv", "");
-    return `GWAS ${humanizeCancerToken(cancerToken)}`;
+    return `GWAS ${nen}`;
 }
 
 function datasetSourceLabel(dataset) {
@@ -1938,32 +1971,6 @@ function datasetTag(dataset) {
 
 function datasetBadgeLabel(dataset) {
     return `${compactDatasetLabel(dataset)} · ${datasetTag(dataset)}`;
-}
-
-function humanizeToken(value) {
-    return String(value)
-        .toLowerCase()
-        .split("_")
-        .filter(Boolean)
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-        .join(" ");
-}
-
-function humanizeCancerToken(value) {
-    const normalized = String(value)
-        .replace(/_African_American$/i, "")
-        .replace(/_/g, " ");
-    const titled = normalized
-        .split(" ")
-        .filter(Boolean)
-        .map((part) => {
-            return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
-        })
-        .join(" ");
-    if (/Cancer$/i.test(titled) || titled === "Pan-cancer") {
-        return titled;
-    }
-    return `${titled} Cancer`;
 }
 
 document.addEventListener("DOMContentLoaded", init);

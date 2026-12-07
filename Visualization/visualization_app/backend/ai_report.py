@@ -22,8 +22,10 @@ SCHEMA_VERSION = "0.1.0"
 DATA_RELEASE = "NENIA v1.0"
 REPORT_TTL_HOURS = 24
 TRAIT_AI_FDR_CUTOFF = 0.05
-TRAIT_AI_OR_DIRECTION_LIMIT = 5
-TRAIT_AI_DISCUSSION_FOCUS_LIMIT = 10
+FDR_SIGNIFICANCE_THRESHOLD = 0.05
+P_NOMINAL_THRESHOLD = 0.05
+FDR_EXPORT_LIMIT = 30
+NOMINAL_OR_DIRECTION_LIMIT = 20
 VISUALIZATION_ROOT = Path(__file__).resolve().parents[2]
 MR_ROOT = Path(os.environ.get("SCMR_MR_ROOT", str(VISUALIZATION_ROOT.parent)))
 FINNGEN_MANIFEST_PATHS = (
@@ -120,7 +122,6 @@ def build_eqtl_single_cell_values(
             "heterogeneity_p": _num(top, "heterogeneity_pval", "heterogeneity_p"),
             "pleiotropy_p": _num(top, "pleiotropy_pval", "pleiotropy_p"),
             "mr_presso_global_p": _num(top, "mrpresso_pval", "mr_presso_global_p"),
-            "leave_one_out_available": _leave_one_out_available(top),
             "robustness_explanation": robustness["explanation"],
             "expression_localization_answer": _expression_answer(gene_symbol, expression_summary),
             "risk_relevance": risk["label"],
@@ -187,7 +188,6 @@ def build_gene_browse_values(
             "heterogeneity_p": _num(top, "heterogeneity_pval", "heterogeneity_p"),
             "pleiotropy_p": _num(top, "pleiotropy_pval", "pleiotropy_p"),
             "mr_presso_global_p": _num(top, "mrpresso_pval", "mr_presso_global_p"),
-            "leave_one_out_available": _leave_one_out_available(top),
             "robustness_explanation": robustness["explanation"],
             "expression_localization_answer": _expression_answer(gene_symbol, expression_summary),
             "risk_relevance": risk["label"],
@@ -214,23 +214,38 @@ def build_trait_mr_values(
 ) -> dict[str, Any]:
     rows = list(query.get("rows") or [])
     dataset_hint = _first_nonempty(query.get("dataset_id"), request.get("dataset_id"), query.get("dataset_family"))
-    discussion_focus_rows = _trait_discussion_focus_rows(rows, dataset_hint=dataset_hint)
-    top = _top_row(rows)
+    full_mr_rows, nominal_rows = _trait_evidence_tiers(rows, dataset_hint=dataset_hint)
+    discussion_focus_rows = full_mr_rows[:FDR_EXPORT_LIMIT]
+    nominal_export_rows, nominal_gt_total, nominal_lt_total = _limit_nominal_export_rows(nominal_rows)
+    top = full_mr_rows[0] if full_mr_rows else {}
     trait_name = _first_nonempty(_trait_feature_readable_label(top) if top else "", _get(top, "feature"), _get(top, "exposure"), "Current trait")
     trait_scope_name = _first_nonempty(query.get("dataset_family"), request.get("dataset_id"), _get(top, "nen_cancer_type"), "Current clinical feature set")
     nen_endpoint = _first_nonempty(_get(top, "nen_cancer_type"), request.get("dataset_id"), query.get("dataset_family"), "NEN endpoint")
     direction = _trait_direction(top, trait_name, nen_endpoint)
-    robustness = _robustness(top, rows)
+    if not full_mr_rows:
+        direction = {
+            "label": "no_fdr_significant_record",
+            "text": "No record met FDR < 0.05, so no feature is reported as an established risk or protective factor.",
+            "answer": "No record met FDR < 0.05, so no feature is reported as an established risk or protective factor.",
+        }
+    robustness = _robustness(top, full_mr_rows)
     top_direction = _trait_direction_label(top)
-    reverse_direction = "nen_to_trait" if top_direction == "trait_to_nen" else "trait_to_nen"
-    reverse_rows = [row for row in rows if _trait_direction_label(row) == reverse_direction]
-    reverse_top = _top_row(reverse_rows)
+    opposite_direction = "nen_to_trait" if top_direction == "trait_to_nen" else "trait_to_nen"
+    opposite_rows = [row for row in discussion_focus_rows if _trait_direction_label(row) == opposite_direction]
+    opposite_top = opposite_rows[0] if opposite_rows else {}
     table_tsv = rows_to_tsv(discussion_focus_rows)
     trait_to_nen = [row for row in discussion_focus_rows if _trait_direction_label(row) == "trait_to_nen"]
     nen_to_trait = [row for row in discussion_focus_rows if _trait_direction_label(row) == "nen_to_trait"]
-    reverse_available = "true" if reverse_rows else "not_tested"
-    reverse_text = _reverse_interpretation(reverse_direction, reverse_top, trait_name, nen_endpoint)
-    focus_note = _trait_discussion_focus_note(discussion_focus_rows, rows)
+    opposite_available = "true" if opposite_rows else "not_tested"
+    opposite_text = _opposite_direction_interpretation(opposite_direction, opposite_top, top)
+    nominal_group_summary = _nominal_group_summary(nominal_rows, nominal_export_rows, nominal_gt_total, nominal_lt_total)
+    focus_note = _trait_discussion_focus_note(
+        len(full_mr_rows),
+        len(discussion_focus_rows),
+        len(nominal_rows),
+        len(rows),
+        nominal_group_summary,
+    )
     values = base_report_values("bidirectional_mr", trait_name, request, source_url)
     values.update(
         {
@@ -248,9 +263,11 @@ def build_trait_mr_values(
             "record_count": len(rows),
             "representative_result_count": len(discussion_focus_rows),
             "representative_selection_note": focus_note,
-            "discussion_focus_count": len(discussion_focus_rows),
+            "discussion_focus_count": len(discussion_focus_rows) + len(nominal_export_rows),
+            "fdr_significant_count": len(full_mr_rows),
+            "nominal_p_count": len(nominal_rows),
             "discussion_focus_selection_note": focus_note,
-            "main_result_report": _trait_main_report(trait_scope_name, nen_endpoint, top, len(rows)),
+            "main_result_report": _trait_main_report(trait_scope_name, nen_endpoint, top, len(rows), fdr_count=len(discussion_focus_rows)),
             "strongest_direction": top_direction,
             "strongest_method": _get(top, "method"),
             "strongest_nsnp": _get(top, "nsnp"),
@@ -263,38 +280,44 @@ def build_trait_mr_values(
             "trait_risk_direction_answer": direction["answer"],
             "direction_label": direction["label"],
             "direction_interpretation_text": direction["text"],
-            "directionality_answer": f"The strongest evidence direction is {top_direction}. Interpret trait -> NEN and NEN -> trait separately; do not merge them into one causal claim.",
-            "reverse_direction_answer": reverse_text,
-            "reverse_direction_available": reverse_available,
-            "reverse_direction": reverse_direction,
-            "reverse_record_count": len(reverse_rows),
-            "top_reverse_method": _get(reverse_top, "method"),
-            "top_reverse_nsnp": _get(reverse_top, "nsnp"),
-            "top_reverse_beta": _num(reverse_top, "beta"),
-            "top_reverse_or": _num(reverse_top, "or", "odds_ratio"),
-            "top_reverse_p_value": _num(reverse_top, "pval", "p_value"),
-            "top_reverse_fdr": _num(reverse_top, "fdr"),
-            "reverse_direction_interpretation": reverse_text,
+            "directionality_answer": (
+                f"The strongest evidence direction is {top_direction}. "
+                "The following record is the top FDR < 0.05 association in the opposite analysis direction. "
+                "Call it reverse MR only when its exposure and outcome swap the strongest record. "
+                "Interpret trait -> NEN and NEN -> trait separately; do not merge them into one causal claim."
+            ),
+            "reverse_direction_answer": opposite_text,
+            "reverse_direction_available": opposite_available,
+            "reverse_direction": opposite_direction,
+            "reverse_record_count": len(opposite_rows),
+            "top_reverse_method": _get(opposite_top, "method"),
+            "top_reverse_nsnp": _get(opposite_top, "nsnp"),
+            "top_reverse_beta": _num(opposite_top, "beta"),
+            "top_reverse_or": _num(opposite_top, "or", "odds_ratio"),
+            "top_reverse_p_value": _num(opposite_top, "pval", "p_value"),
+            "top_reverse_fdr": _num(opposite_top, "fdr"),
+            "reverse_direction_interpretation": opposite_text,
+            "nominal_group_summary": nominal_group_summary,
             "sensitivity_robustness_answer": robustness["answer"],
             "robustness_level": robustness["level"],
             "heterogeneity_p": _num(top, "heterogeneity_pval", "heterogeneity_p"),
             "pleiotropy_p": _num(top, "pleiotropy_pval", "pleiotropy_p"),
             "mr_presso_global_p": _num(top, "mrpresso_pval", "mr_presso_global_p"),
-            "leave_one_out_available": _leave_one_out_available(top),
-            "method_concordance": _method_concordance(rows),
+            "method_concordance": _method_concordance(rows, top),
             "robustness_explanation": robustness["explanation"],
-            "trait_limitation_1": "This report is generated from the current Bidirectional MR query and exports only the selected top risk/protective features, not the full result table.",
-            "trait_limitation_2": "Trait -> NEN and NEN -> trait records must be interpreted separately.",
+            "trait_limitation_1": "This report exports full MR statistics only for records with FDR < 0.05. Nominally significant MR records are listed by readable name inside four analysis-direction groups and are not established risk or protective factors for the NEN endpoint.",
+            "trait_limitation_2": "Trait -> NEN and NEN -> trait records must be interpreted separately. The top association in the opposite analysis direction is not reverse MR of the strongest pair unless the exposure and outcome are swapped.",
             "trait_limitation_3": "Limited instruments or incomplete sensitivity analyses reduce conclusion strength.",
             "trait_mr_result_table_tsv": table_tsv,
             "trait_to_nen_result_table_tsv": rows_to_tsv(trait_to_nen),
             "nen_to_trait_result_table_tsv": rows_to_tsv(nen_to_trait),
             "trait_mr_discussion_focus_table_tsv": rows_to_tsv(discussion_focus_rows),
-            "forest_underlying_table_tsv": "Forest plot values are not exported in full in this compact Markdown report; use the selected top risk/protective records listed in Section 4 and return to the database for other features.",
+            "nominal_p_feature_table_tsv": _nominal_feature_table(nominal_export_rows),
+            "forest_underlying_table_tsv": "Forest plot values are not exported in full in this compact Markdown report; use the FDR < 0.05 records in Section 4 and return to the database for other features.",
             "scatter_underlying_snp_table_tsv": "SNP-level scatter data are not included in this temporary module export.",
             "sensitivity_underlying_table_tsv": _sensitivity_table(discussion_focus_rows),
-            "result_interpretation_text": _trait_integrated_summary(trait_name, nen_endpoint, direction, reverse_text, robustness),
-            "local_conclusion": _trait_integrated_summary(trait_name, nen_endpoint, direction, reverse_text, robustness),
+            "result_interpretation_text": _trait_integrated_summary(trait_name, nen_endpoint, direction, opposite_text, robustness),
+            "local_conclusion": _trait_integrated_summary(trait_name, nen_endpoint, direction, opposite_text, robustness),
             "biological_meaning_text": f"The local result suggests an exploratory genetic association direction between {trait_name} and {nen_endpoint}; interpret this cautiously with external epidemiology, genetics, and mechanistic evidence.",
         }
     )
@@ -309,43 +332,77 @@ def rows_to_tsv(rows: Sequence[Mapping[str, Any]], *, max_rows: int | None = Non
     return frame.to_csv(sep="\t", index=False).strip()
 
 
-def _trait_discussion_focus_rows(rows: Sequence[Mapping[str, Any]], *, dataset_hint: str = "") -> list[Mapping[str, Any]]:
-    indexed_rows = list(enumerate(rows or []))
-    finite_or = [
-        (index, row)
-        for index, row in indexed_rows
-        if _as_float(_get(row, "or", "odds_ratio", default="")) is not None
+def _trait_evidence_tiers(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    dataset_hint: str = "",
+) -> tuple[list[Mapping[str, Any]], list[Mapping[str, Any]]]:
+    fdr_rows = []
+    nominal_rows = []
+    for index, row in enumerate(rows or []):
+        fdr = _sort_fdr(row)
+        pval = _sort_pval(row)
+        if fdr < FDR_SIGNIFICANCE_THRESHOLD:
+            fdr_rows.append((index, row))
+        elif pval < P_NOMINAL_THRESHOLD:
+            nominal_rows.append((index, row))
+    fdr_rows.sort(key=lambda item: (_sort_fdr(item[1]), _sort_pval(item[1]), item[0]))
+    full_mr = [
+        _enrich_trait_row(row, dataset_hint=dataset_hint, group="fdr_lt_0_05", rank=rank)
+        for rank, (_, row) in enumerate(fdr_rows, start=1)
     ]
-    if not finite_or:
-        return []
+    nominal = _collapse_nominal_features(nominal_rows, dataset_hint=dataset_hint)
+    return full_mr, nominal
 
-    protective = [
-        item for item in finite_or
-        if (_as_float(_get(item[1], "or", "odds_ratio", default="")) or math.inf) < 1
-    ]
-    risk = [
-        item for item in finite_or
-        if (_as_float(_get(item[1], "or", "odds_ratio", default="")) or -math.inf) > 1
-    ]
-    low_or = sorted(protective, key=lambda item: (_sort_or(item[1]), _sort_fdr(item[1]), _sort_pval(item[1])))[:TRAIT_AI_OR_DIRECTION_LIMIT]
-    high_or = sorted(risk, key=lambda item: (-_sort_or(item[1]), _sort_fdr(item[1]), _sort_pval(item[1])))[:TRAIT_AI_OR_DIRECTION_LIMIT]
 
+def _collapse_nominal_features(
+    indexed_rows: Sequence[tuple[int, Mapping[str, Any]]],
+    *,
+    dataset_hint: str,
+) -> list[Mapping[str, Any]]:
+    best: dict[tuple[str, str, str], tuple[float, int, Mapping[str, Any]]] = {}
+    for index, row in indexed_rows:
+        enriched = _enrich_trait_row(row, dataset_hint=dataset_hint, group="nominal_p_lt_0_05", rank=0)
+        key = (
+            str(enriched.get("clinical_feature_readable_label") or ""),
+            _trait_direction_label(row),
+            str(enriched.get("direction_call") or ""),
+        )
+        candidate = (_sort_pval(row), index, enriched)
+        current = best.get(key)
+        if current is None or candidate[:2] < current[:2]:
+            best[key] = candidate
+    ordered = sorted(best.values(), key=lambda item: (_nominal_group_order(item[2]), item[0], item[1]))
     selected: list[Mapping[str, Any]] = []
-    seen: set[int] = set()
-    for group, candidates in (("protective_or_lt_1_lowest", low_or), ("risk_or_gt_1_highest", high_or)):
-        for rank, (index, row) in enumerate(candidates, start=1):
-            if index in seen:
-                continue
-            enriched = dict(row)
-            enriched["discussion_focus_group"] = group
-            enriched["discussion_focus_rank"] = rank
-            enriched["clinical_feature_readable_label"] = _trait_feature_readable_label(row)
-            enriched["clinical_feature_raw_label"] = _trait_feature_raw_label(row)
-            enriched["clinical_feature_source"] = _trait_feature_source(row, dataset_hint=dataset_hint)
-            enriched["clinical_feature_interpretation_note"] = _trait_feature_interpretation_note(row, dataset_hint=dataset_hint)
-            selected.append(enriched)
-            seen.add(index)
+    for rank, (_, _, row) in enumerate(ordered, start=1):
+        compact = dict(row)
+        compact["discussion_focus_rank"] = rank
+        compact["nominal_group"] = _nominal_group_label(compact)
+        selected.append(compact)
     return selected
+
+
+def _enrich_trait_row(row: Mapping[str, Any], *, dataset_hint: str, group: str, rank: int) -> dict[str, Any]:
+    enriched = dict(row)
+    enriched["discussion_focus_group"] = group
+    enriched["discussion_focus_rank"] = rank
+    enriched["direction_call"] = _direction_call(row)
+    enriched["clinical_feature_readable_label"] = _trait_feature_readable_label(row)
+    enriched["clinical_feature_raw_label"] = _trait_feature_raw_label(row)
+    enriched["clinical_feature_source"] = _trait_feature_source(row, dataset_hint=dataset_hint)
+    enriched["clinical_feature_interpretation_note"] = _trait_feature_interpretation_note(row, dataset_hint=dataset_hint)
+    return enriched
+
+
+def _direction_call(row: Mapping[str, Any]) -> str:
+    odds = _as_float(_get(row, "or", "odds_ratio", default=""))
+    if odds is None:
+        return "direction_not_available"
+    if odds > 1:
+        return "risk_direction"
+    if odds < 1:
+        return "protective_direction"
+    return "no_direction"
 
 
 def _trait_feature_raw_label(row: Mapping[str, Any]) -> str:
@@ -486,17 +543,118 @@ def _looks_like_finngen_label(raw_upper: str) -> bool:
     return " " not in raw_upper and any(token in raw_upper for token in compact_suffixes)
 
 
-def _trait_discussion_focus_note(selected_rows: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]]) -> str:
-    if not rows:
+def _trait_discussion_focus_note(
+    fdr_total: int,
+    fdr_shown: int,
+    nominal_count: int,
+    row_count: int,
+    nominal_group_summary: str,
+) -> str:
+    if row_count <= 0:
         return "No Bidirectional MR records matched the current query."
-    if not selected_rows:
-        return "No records with finite OR < 1 or OR > 1 were available, so no risk/protective features are exported in this compact Markdown report."
+    if fdr_shown < fdr_total:
+        fdr_sentence = (
+            f"From {row_count} current-query records, {fdr_total} have FDR < 0.05. "
+            f"Because of text length, this file includes only the {fdr_shown} with the smallest FDR and their complete MR statistics. "
+            "This is not the full set of FDR < 0.05 records. See the NENIA platform for the rest."
+        )
+    else:
+        fdr_sentence = (
+            f"From {row_count} current-query records, this file includes all {fdr_total} records with FDR < 0.05 "
+            "and their complete MR statistics."
+        )
     return (
-        f"This compact Markdown exports {len(selected_rows)} selected clinical features from {len(rows)} current-query records: "
-        f"up to {TRAIT_AI_OR_DIRECTION_LIMIT} risk-direction features with OR > 1 and the largest OR values, plus "
-        f"up to {TRAIT_AI_OR_DIRECTION_LIMIT} protective-direction features with OR < 1 and the smallest OR values. "
-        "It does not export the full Bidirectional MR table. If users care about other clinical features, they should return to the NENIA database and search/filter those features there."
+        f"{fdr_sentence} "
+        f"{nominal_count} records have P < 0.05 but FDR >= 0.05. "
+        "For those records, the same feature and analysis direction keep only the MR method with the smallest P. "
+        f"{nominal_group_summary} "
+        "Do not call a nominally significant MR record an established risk or protective factor for the NEN endpoint. "
+        "Do not select records by extreme OR when they meet neither threshold. "
+        "This file does not export the full Bidirectional MR table. Complete results are on the NENIA platform."
     )
+
+
+NOMINAL_GROUP_ORDER = (
+    "Trait -> NEN (OR > 1)",
+    "Trait -> NEN (OR < 1)",
+    "NEN -> Trait (OR > 1)",
+    "NEN -> Trait (OR < 1)",
+)
+
+
+def _nominal_group_label(row: Mapping[str, Any]) -> str:
+    direction = _trait_direction_label(row)
+    call = str(row.get("direction_call") or _direction_call(row))
+    if direction == "trait_to_nen" and call == "risk_direction":
+        return "Trait -> NEN (OR > 1)"
+    if direction == "trait_to_nen" and call == "protective_direction":
+        return "Trait -> NEN (OR < 1)"
+    if direction == "nen_to_trait" and call == "risk_direction":
+        return "NEN -> Trait (OR > 1)"
+    if direction == "nen_to_trait" and call == "protective_direction":
+        return "NEN -> Trait (OR < 1)"
+    return "Direction not grouped"
+
+
+def _nominal_group_order(row: Mapping[str, Any]) -> int:
+    label = str(row.get("nominal_group") or _nominal_group_label(row))
+    try:
+        return NOMINAL_GROUP_ORDER.index(label)
+    except ValueError:
+        return len(NOMINAL_GROUP_ORDER)
+
+
+def _nominal_or_side(row: Mapping[str, Any]) -> str:
+    call = str(row.get("direction_call") or _direction_call(row))
+    if call == "risk_direction":
+        return "gt"
+    if call == "protective_direction":
+        return "lt"
+    return "other"
+
+
+def _limit_nominal_export_rows(
+    rows: Sequence[Mapping[str, Any]],
+) -> tuple[list[Mapping[str, Any]], int, int]:
+    grouped = {"gt": [], "lt": [], "other": []}
+    for row in rows:
+        grouped[_nominal_or_side(row)].append(row)
+    for key in grouped:
+        grouped[key].sort(key=lambda row: (_sort_fdr(row), _sort_pval(row)))
+    selected = grouped["gt"][:NOMINAL_OR_DIRECTION_LIMIT] + grouped["lt"][:NOMINAL_OR_DIRECTION_LIMIT]
+    return selected, len(grouped["gt"]), len(grouped["lt"])
+
+
+def _nominal_group_summary(
+    rows: Sequence[Mapping[str, Any]],
+    exported_rows: Sequence[Mapping[str, Any]],
+    gt_total: int,
+    lt_total: int,
+) -> str:
+    shown = {"gt": 0, "lt": 0}
+    for row in exported_rows:
+        side = _nominal_or_side(row)
+        if side in shown:
+            shown[side] += 1
+    return (
+        f"OR > 1 has {gt_total} nominally significant MR records; this file lists {shown['gt']}, "
+        f"not all of them. OR < 1 has {lt_total}; this file lists {shown['lt']}, not all of them. "
+        "Each listed row is the method with the smallest P for that feature and analysis direction. "
+        "See the NENIA platform for the records that are not listed."
+    )
+
+
+def _nominal_feature_table(rows: Sequence[Mapping[str, Any]]) -> str:
+    if not rows:
+        return "No records with P < 0.05 and FDR >= 0.05 were available."
+    keep = [
+        "nominal_group",
+        "clinical_feature_readable_label",
+        "method",
+        "direction_call",
+    ]
+    reduced = [{key: row.get(key) for key in keep} for row in rows]
+    return rows_to_tsv(reduced)
 
 
 def _sort_fdr(row: Mapping[str, Any]) -> float:
@@ -524,6 +682,7 @@ def _or_extremeness(row: Mapping[str, Any]) -> float:
 def _expression_values(summary: Mapping[str, Any], prefix: str) -> dict[str, Any]:
     top_organ = summary.get("top_organ") or {}
     top_celltype = summary.get("top_celltype") or {}
+    top_pair = summary.get("top_organ_celltype") or {}
     table_prefix = prefix or ""
     return {
         "top_organ": _get(top_organ, "organ", "name"),
@@ -533,14 +692,19 @@ def _expression_values(summary: Mapping[str, Any], prefix: str) -> dict[str, Any
         "top_organ_n_cells": _get(top_organ, "n_cells"),
         "top_organ_n_samples": _get(top_organ, "n_samples"),
         "top_celltype": _get(top_celltype, "celltype", "name"),
-        "top_celltype_organ": _get(top_celltype, "organ"),
+        "top_celltype_organ": _get(top_celltype, "dominant_organ", "organ"),
         "top_celltype_scaled_avg_expr": _num(top_celltype, "scaled_avg_expr"),
         "top_celltype_avg_expr": _num(top_celltype, "avg_expr"),
         "top_celltype_pct_expr": _num(top_celltype, "pct_expr"),
         "top_celltype_n_cells": _get(top_celltype, "n_cells"),
         "top_celltype_n_samples": _get(top_celltype, "n_samples"),
+        "top_organ_celltype_organ": _get(top_pair, "organ"),
+        "top_organ_celltype_celltype": _get(top_pair, "celltype"),
+        "top_organ_celltype_avg_expr": _num(top_pair, "avg_expr"),
+        "expression_scope_note": summary.get("expression_scope_note") or "Expression scope is not available.",
         f"{table_prefix}expression_by_organ_tsv": summary.get("organ_tsv") or "Expression summary is not available for this gene.",
         f"{table_prefix}expression_by_celltype_tsv": summary.get("celltype_tsv") or "Expression summary is not available for this gene.",
+        f"{table_prefix}expression_by_organ_celltype_tsv": summary.get("organ_celltype_tsv") or "Expression summary is not available for this gene.",
     }
 
 
@@ -727,14 +891,18 @@ def _robustness(top: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> di
     return {"level": level, "explanation": explanation, "answer": answer}
 
 
-def _leave_one_out_available(top: Mapping[str, Any]) -> str:
-    nsnp = _as_float(_get(top, "nsnp", default=""))
-    return "true" if nsnp is not None and nsnp >= 3 else "false"
-
-
-def _method_concordance(rows: Sequence[Mapping[str, Any]]) -> str:
+def _method_concordance(rows: Sequence[Mapping[str, Any]], focus: Mapping[str, Any] | None = None) -> str:
+    if focus:
+        exposure = str(focus.get("exposure") or "").strip().lower()
+        outcome = str(focus.get("outcome") or "").strip().lower()
+        rows = [
+            row
+            for row in rows
+            if str(row.get("exposure") or "").strip().lower() == exposure
+            and str(row.get("outcome") or "").strip().lower() == outcome
+        ]
     if len(rows) < 2:
-        return "Not evaluable from a single top-level record"
+        return "Not evaluable from a single method for this exposure-outcome pair"
     signs = []
     for row in rows:
         beta = _as_float(_get(row, "beta", default=""))
@@ -768,9 +936,19 @@ def _gene_risk_answer(gene: str, endpoint: str, risk: Mapping[str, str]) -> str:
 def _expression_answer(gene: str, summary: Mapping[str, Any]) -> str:
     top_organ = summary.get("top_organ") or {}
     top_celltype = summary.get("top_celltype") or {}
+    top_pair = summary.get("top_organ_celltype") or {}
     organ = _get(top_organ, "organ", "name")
     celltype = _get(top_celltype, "celltype", "name")
-    return f"In the current standardized average-expression matrix, {gene} has the highest expression in the organ {organ} and the highest expression in the cell type {celltype}. This localization describes tissue/cell context only and is not causal evidence."
+    pair_organ = _get(top_pair, "organ")
+    pair_celltype = _get(top_pair, "celltype")
+    return (
+        f"Within the current filter, {gene} has the highest organ-level average expression in {organ} "
+        f"and the highest pooled cell-type average in {celltype}. "
+        f"The highest organ-and-cell-type combination is {pair_organ} / {pair_celltype}. "
+        "Cell-type rows pool every selected organ, and dominant_organ only names the organ contributing the most cells. "
+        "n_samples counts samples containing that group, not samples in which the gene is detected. "
+        "This localization describes tissue/cell context only and is not causal evidence."
+    )
 
 
 def _integrated_gene_summary(gene: str, endpoint: str, direction: Mapping[str, str], robustness: Mapping[str, str], summary: Mapping[str, Any]) -> str:
@@ -781,9 +959,14 @@ def _biological_caution_gene(gene: str, endpoint: str, summary: Mapping[str, Any
     return f"The local result suggests that {gene} may be related to {endpoint} and provides organ/cell-type expression context. Expression localization alone cannot be interpreted as a causal mechanism; external NEN literature, related-cancer evidence, colocalization, and functional experiments are needed for validation."
 
 
-def _trait_main_report(trait_scope: str, endpoint: str, top: Mapping[str, Any], count: int) -> str:
-    if not top:
+def _trait_main_report(trait_scope: str, endpoint: str, top: Mapping[str, Any], count: int, *, fdr_count: int = 0) -> str:
+    if count <= 0:
         return f"The current query returned no bidirectional MR records for {trait_scope} and {endpoint}."
+    if not top or fdr_count <= 0:
+        return (
+            f"The current Bidirectional MR query returned {count} records for {trait_scope} and {endpoint}, "
+            "but none met FDR < 0.05. Do not describe a nominal P < 0.05 feature as an established risk or protective factor."
+        )
     return (
         f"The current Bidirectional MR query returned {count} clinical feature association records for {trait_scope} and {endpoint}; "
         f"the strongest record under the current sorting is feature {_get(top, 'feature')}, direction {_get(top, 'direction')}, method {_get(top, 'method')}, "
@@ -791,16 +974,40 @@ def _trait_main_report(trait_scope: str, endpoint: str, top: Mapping[str, Any], 
     )
 
 
-def _reverse_interpretation(direction: str, top: Mapping[str, Any], trait: str, endpoint: str) -> str:
+def _same_exposure_outcome_swap(strongest: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
+    def norm(row: Mapping[str, Any], key: str) -> str:
+        return str(_get(row, key) or "").strip().lower()
+
+    strongest_exposure = norm(strongest, "exposure")
+    strongest_outcome = norm(strongest, "outcome")
+    if not strongest_exposure or not strongest_outcome or strongest_exposure == strongest_outcome:
+        return False
+    return norm(other, "exposure") == strongest_outcome and norm(other, "outcome") == strongest_exposure
+
+
+def _opposite_direction_interpretation(direction: str, top: Mapping[str, Any], strongest: Mapping[str, Any]) -> str:
     if not top:
-        return f"No available {direction} record was found in the current result. If this direction is missing because instruments are insufficient, write that the reverse direction is not evaluable, not that no reverse effect exists."
-    odds = _as_float(_get(top, "or", "odds_ratio", default=""))
-    relation = "higher" if odds is None or odds >= 1 else "lower"
-    return f"A {direction} record is available. The top reverse-direction record uses {_get(top, 'method')}, OR={_num(top, 'or', 'odds_ratio')}, suggesting {relation} level or risk in that direction; interpret it separately from the main direction."
+        return (
+            f"No FDR < 0.05 record was available in the opposite analysis direction ({direction}). "
+            "Do not interpret that absence as evidence that reverse MR of the same exposure-outcome pair is null."
+        )
+    if _same_exposure_outcome_swap(strongest, top):
+        pair_note = "This exposure and outcome swap the strongest record, so this is reverse MR of the same pair."
+    else:
+        pair_note = "This is a different exposure-outcome pair, so do not call it reverse-direction evidence for the strongest record."
+    return (
+        "Top association in the opposite analysis direction "
+        f"({direction}): exposure {_get(top, 'exposure')}, outcome {_get(top, 'outcome')}, "
+        f"method {_get(top, 'method')}, OR={_num(top, 'or', 'odds_ratio')}. {pair_note} "
+        "Interpret this direction separately from the strongest record."
+    )
 
 
-def _trait_integrated_summary(trait: str, endpoint: str, direction: Mapping[str, str], reverse: str, robustness: Mapping[str, str]) -> str:
-    return f"{direction['text']} Reverse-direction evidence: {reverse} Sensitivity robustness is {robustness['level']}, so the conclusion should be stated cautiously according to that strength."
+def _trait_integrated_summary(trait: str, endpoint: str, direction: Mapping[str, str], opposite: str, robustness: Mapping[str, str]) -> str:
+    return (
+        f"{direction['text']} Top association in the opposite analysis direction: {opposite} "
+        f"Sensitivity robustness is {robustness['level']}, so the conclusion should be stated cautiously according to that strength."
+    )
 
 
 def _sensitivity_table(rows: Sequence[Mapping[str, Any]]) -> str:
