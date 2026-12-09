@@ -18,7 +18,18 @@ cohort = pd.read_csv("01_data_inclusion_and_preparation/cohort.tsv", sep="\t", d
 groups = cohort.set_index("sample.ID", verify_integrity=True)["type"]
 df["tissue_origin"] = df["batch"].map(groups)
 assert df["tissue_origin"].isin(["Normal", "NEN"]).all()
-assert len(df) == 198519 and df.batch.nunique() == 73
+expected = set(groups.index)
+if len(expected) != 76 or groups.index.hasnans:
+    raise ValueError("Expected 76 distinct sample IDs in cohort.tsv")
+
+
+def check_coverage(batches):
+    observed = set(batches)
+    if observed != expected:
+        raise ValueError(f"Expected all 76 samples. Missing: {expected - observed}, unexpected: {observed - expected}")
+
+
+check_coverage(df["batch"])
 assert not df[["batch", "celltype"]].isna().any().any()
 
 # 02 Draw the same cells for both embeddings ----
@@ -35,7 +46,8 @@ indices = np.concatenate([
     for key, rows in df.groupby("batch", sort=True).indices.items()
 ])
 draw = df.iloc[np.sort(indices)].copy()
-assert len(draw) == n and draw.batch.nunique() == 73
+assert len(draw) == n
+check_coverage(draw["batch"])
 assert set(draw.celltype) == set(df.celltype)
 
 columns = ["dataset", "sample_id", "organ", "tissue_origin", "lineage", "celltype", "batch"]
@@ -70,6 +82,7 @@ scores = benchmark.get_results(min_max_scale=False)
 assert np.isfinite(scores.loc[["PCA", "Harmony"]].astype(float).to_numpy()).all()
 scores.to_csv(root / "official_scores.tsv", sep="\t")
 settings = dict(
+    paired_samples=df.batch.nunique(), evaluated_samples=draw.batch.nunique(),
     paired_cells=len(df), official_evaluated_cells=len(draw), batch="dataset + sample_id",
     label="final celltype", dims=30, draw_seed=42, min_max_scale=False,
     neighbor_method="exact Euclidean including self",
