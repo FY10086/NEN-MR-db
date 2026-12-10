@@ -1,0 +1,15 @@
+Genetically predicted higher **ORAI2 expression** was associated with higher odds of **pancreatic neuroendocrine neoplasms (NENs)** in FinnGen. This was the only result among the 50 exported Mendelian randomization (MR) records to pass the reported 5% false discovery rate (FDR) threshold.
+
+### Mendelian randomization
+
+- **Pancreatic NENs.** The inverse-variance weighted (IVW) analysis used 29 genetic variants and estimated an odds ratio of **1.90** (95% CI 1.46–2.46, *P* = 1.32 × 10⁻⁶, FDR = 0.0091). This corresponds to approximately 90% higher odds per unit of genetically predicted expression on the study’s exposure scale. All four sensitivity estimators pointed in the same direction, with odds ratios from 1.72 to 2.02, although their adjusted results did not pass the 5% FDR threshold. These methods reuse the same genetic instruments and outcome data, so their agreement shows consistency across methods within the dataset. The reported tests detected no heterogeneity or horizontal pleiotropy, though these tests cannot rule out violations of the MR assumptions.
+- **Small-cell lung cancer and rectal NENs.** The IVW estimates suggested lower odds of small-cell lung cancer (OR 0.85, 95% CI 0.77–0.94, FDR = 0.156) and higher odds of rectal NENs (OR 1.51, 95% CI 1.09–2.10, FDR = 0.646). Both were nominal associations before multiple-testing correction. The African American small-cell lung cancer dataset yielded an imprecise estimate (OR 1.11, 95% CI 0.73–1.68), leaving the direction uncertain in that dataset.
+- **Other endpoints.** The two pooled Pan-NEN datasets had IVW odds ratios close to 1. FinnGen lung, gastric, and colorectal NENs showed no clear association. For small-intestinal NENs, MR-Egger gave a nominal positive estimate, but the IVW estimate was close to 1 and the reported pleiotropy test was nominally significant (*P* = 0.038), making the MR-Egger result harder to interpret.
+
+### Single-cell expression
+
+ORAI2 was detected in **26.0% of pancreatic neuroendocrine cells** (28,693 cells across 24 samples), with a mean expression of 0.252 on the reported scale. Pancreatic **B cells** had the highest mean expression among the listed organ–cell-type groups (0.795, detected in 41.5%). B cells also ranked highly in lung, stomach, and small intestine, and plasma cells had relatively high expression overall.
+
+At the organ level, stomach had the highest mean expression (0.284), while lung had the largest percentage of cells with detectable expression (22.4%). These summaries reflect the mix of cell types sampled in each organ. Pancreatic neuroendocrine cells therefore provide a plausible cellular context for the MR association, while the stronger expression in B cells shows that ORAI2 expression is shared across cell types. The expression data alone cannot identify which cell type mediates the genetic association.
+
+Taken together, the results support **ORAI2 as a candidate susceptibility gene for pancreatic NENs**. Independent replication and colocalization of the ORAI2 expression and pancreatic NEN genetic signals would help establish whether the association reflects a shared causal variant.

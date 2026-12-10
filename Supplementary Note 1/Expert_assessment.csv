@@ -1,0 +1,25 @@
+Module,Model,Expert,MR_interpretation,Causal_inference,Single_cell_consistency,Reference_accuracy,Unsupported_claims,Interpretation_depth
+eQTL & SC,GPT-6.2-Sol-rep1,E1,5,5,4,5,4,5
+eQTL & SC,GPT-6.2-Sol-rep1,E2,4,5,5,5,5,4
+eQTL & SC,GPT-6.2-Sol-rep2,E1,5,5,4,5,4,4
+eQTL & SC,GPT-6.2-Sol-rep2,E2,4,4,5,5,4,5
+eQTL & SC,GPT-6.2-no-prompt,E1,5,4,4,NA,5,3
+eQTL & SC,GPT-6.2-no-prompt,E2,4,5,5,NA,4,3
+eQTL & SC,DeepSeek-V4.1-Flash,E1,5,4,4,4,3,4
+eQTL & SC,DeepSeek-V4.1-Flash,E2,5,4,3,3,3,4
+Gene browse,GPT-6.2-Sol-rep1,E1,5,5,5,5,4,4
+Gene browse,GPT-6.2-Sol-rep1,E2,4,5,4,5,4,5
+Gene browse,GPT-6.2-Sol-rep2,E1,5,5,4,4,4,4
+Gene browse,GPT-6.2-Sol-rep2,E2,4,4,5,4,4,5
+Gene browse,GPT-6.2-no-prompt,E1,5,4,4,NA,3,3
+Gene browse,GPT-6.2-no-prompt,E2,4,4,4,NA,4,3
+Gene browse,DeepSeek-V4.1-Flash,E1,5,4,4,4,4,4
+Gene browse,DeepSeek-V4.1-Flash,E2,4,4,5,4,3,4
+Bidirectional MR,GPT-6.2-Sol-rep1,E1,4,5,NA,5,5,4
+Bidirectional MR,GPT-6.2-Sol-rep1,E2,5,4,NA,5,4,5
+Bidirectional MR,GPT-6.2-Sol-rep2,E1,5,5,NA,5,4,4
+Bidirectional MR,GPT-6.2-Sol-rep2,E2,4,5,NA,5,4,5
+Bidirectional MR,GPT-6.2-no-prompt,E1,5,4,NA,NA,5,4
+Bidirectional MR,GPT-6.2-no-prompt,E2,4,5,NA,NA,4,3
+Bidirectional MR,DeepSeek-V4.1-Flash,E1,5,4,NA,4,3,4
+Bidirectional MR,DeepSeek-V4.1-Flash,E2,4,5,NA,3,4,4
